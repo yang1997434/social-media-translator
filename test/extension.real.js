@@ -10,13 +10,30 @@ const path = require("path");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 
 const root = path.resolve(__dirname, "..");
-const reply = (who, text) => `<article data-testid="tweet"><a href="/${who}/status/${who.length}"><time>1h</time></a>
-  <div data-testid="tweetText" lang="en"><span>${text}</span></div></article>`;
-const X_PAGE = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><title>X</title></head><body>
-${reply("prasdud", "crazy that the only thing that will kill ghostty is rex")}
-${reply("bananjeans", "good terminal is when flashy colors and animations")}
-${reply("garvinc", "yes! im surprised not alot of people talked about this")}
-</body></html>`;
+// X's markup as of 2026-12 (taken from a 复制诊断 of a real thread): no data-testid anywhere, <article role="none">, the
+// text of a post in a <div lang>. A post X translated itself has no <div lang>, only its label and the Chinese text.
+const head = (who, id, name) => `<div><a href="/${who}"><img alt="" width="20" height="20"></a></div>
+  <div><a href="/${who}"><span>${name}</span></a> <a href="/${who}"><span>@${who}</span></a> <a href="/${who}/status/${id}"><time>1h</time></a></div>`;
+const actions = `<div role="group"><button><svg role="img" width="12" height="12"></svg></button></div>`;
+const reply = (who, id, text, name = who) => `<article role="none">${head(who, id, name)}<div><div lang="en" dir="auto"><span>${text}</span></div></div>${actions}</article>`;
+const byX = (who, id, zh) => `<article role="none">${head(who, id, who)}<div><div><div><svg role="img"></svg><span>翻译自 英语</span><div><span>显示原文</span></div></div>
+  <span class="by-x">${zh}</span></div></div>${actions}</article>`;
+// The reader clicked 显示原文 on a post X had translated: the English is back, by their choice.
+const shownOriginal = (who, id, text) => `<article role="none">${head(who, id, who)}<div><div><div><svg role="img"></svg><span>翻译自 英语</span><div><span>显示译文</span></div></div>
+  <div lang="en" dir="auto" class="kept"><span>${text}</span></div></div></div>${actions}</article>`;
+// The same page in the markup X had before, to keep both working.
+const old = (who, id, text) => `<article data-testid="tweet"><div data-testid="User-Name"><a href="/${who}"><b>${who}</b></a></div><a href="/${who}/status/${id}"><time>1h</time></a>
+  <div data-testid="tweetText" lang="en" dir="auto"><span>${text}</span></div></article>`;
+const page = (...posts) => `<!doctype html><html lang="zh-cn"><head><meta charset="utf-8"><title>X</title></head><body><main>${posts.join("\n")}</main></body></html>`;
+const X_PAGE = page(
+  byX("abdushbag", 1, "就连 rex 里的复制动画都让人很爽"),
+  reply("prasdud", 2, "crazy that the only thing that will kill ghostty is rex"),
+  reply("bananjeans", 3, "good terminal is when flashy colors and animations"),
+  byX("phall249", 4, "rex 的用户体验就是艺术"),
+  reply("garvinc", 5, "yes! im surprised not alot of people talked about this"),
+  reply("moonboy", 6, "$PEPE to the moon 🚀🚀"),
+  shownOriginal("tsixash", 7, "this actually makes me so mad"));
+const X_OLD_PAGE = page(old("abdushbag", 1, "even the copy animation in rex is satisfying"), old("prasdud", 2, "crazy that the only thing that will kill ghostty is rex"));
 
 (async () => {
   // A stand-in for the model: answers every batch with one Chinese line per text.
@@ -39,15 +56,34 @@ ${reply("garvinc", "yes! im surprised not alot of people talked about this")}
   try {
     const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent("serviceworker", { timeout: 15000 });
     await sw.evaluate(port => chrome.storage.sync.set({ tr: { enabled: true, provider: "custom", customBase: `http://127.0.0.1:${port}/v1`, keys: { custom: "test" }, models: { custom: "stand-in" } } }), server.address().port);
-    await ctx.route(/^https:\/\/x\.com\//, r => r.fulfill({ contentType: "text/html; charset=utf-8", body: X_PAGE }));
+    await ctx.route(/^https:\/\/x\.com\//, r => r.fulfill({ contentType: "text/html; charset=utf-8", body: /\/old\//.test(r.request().url()) ? X_OLD_PAGE : X_PAGE }));
     const page = await ctx.newPage();
     await page.goto("https://x.com/abdushbag/status/1");
 
-    // The page: every reply is sent off and comes back in Chinese.
-    await page.waitForFunction(() => document.querySelectorAll('[data-xrf-tr="done"]').length === 3, null, { timeout: 15000 })
-      .catch(async () => assert.fail("replies were not translated: " + await page.evaluate(() => [...document.querySelectorAll('[data-testid="tweetText"]')].map(e => e.dataset.xrfTr || "untouched").join(","))));
-    assert.match(await page.locator('[data-testid="tweetText"]').first().innerText(), /译文/);
-    console.log("PASS real extension on x.com: replies come back translated");
+    // The page: every reply X left in English is sent off and comes back in Chinese; what X translated itself is left alone.
+    const texts = 'article div[lang]';
+    const states = () => page.evaluate(sel => [...document.querySelectorAll(sel)].map(e => e.dataset.xrfTr || "untouched").join(","), texts);
+    await page.waitForFunction(() => document.querySelectorAll('[data-xrf-tr="done"]').length >= 3, null, { timeout: 15000 })
+      .catch(async () => assert.fail("replies were not translated: " + await states()));
+    assert.match(await page.locator(texts).first().innerText(), /译文/);
+    assert.deepEqual(await page.locator(".by-x").allInnerTexts(), ["就连 rex 里的复制动画都让人很爽", "rex 的用户体验就是艺术"]);
+    assert.equal(calls.flat().some(t => /rex 的用户体验/.test(t)), false, "X's own translation was sent to the model");
+    assert.equal(await page.locator(".kept").getAttribute("data-xrf-why"), "site-translated");
+    assert.equal(await page.locator(".kept").innerText(), "this actually makes me so mad", "an original the reader asked X to show was translated again");
+    console.log("PASS real extension on x.com (no data-testid): replies come back translated, X's own translations are left alone");
+
+    // The reply filter reads the same markup: the shill is folded away, and nothing else is.
+    await page.locator(".xrf-bar").waitFor({ timeout: 10000 }).catch(() => assert.fail("the reply filter folded nothing"));
+    assert.equal(await page.locator(".xrf-bar").count(), 1);
+    assert.match(await page.locator(".xrf-bar").innerText(), /已隐藏/);
+    assert.equal(await page.locator('article.xrf-hidden a[href="/moonboy/status/6"]').count(), 1, "the folded post is not the shill");
+    console.log("PASS real extension on x.com (no data-testid): the reply filter still folds a shill");
+
+    const before = await ctx.newPage();
+    await before.goto("https://x.com/old/status/1");
+    await before.waitForFunction(() => document.querySelectorAll('[data-xrf-tr="done"]').length === 2, null, { timeout: 15000 }).catch(() => assert.fail("the previous X markup stopped working"));
+    await before.close();
+    console.log("PASS real extension on x.com (data-testid markup): still translated");
 
     // The popup: it has to be able to read the tab's address to know this is X.
     const tabs = await sw.evaluate(() => chrome.tabs.query({}));
@@ -59,12 +95,12 @@ ${reply("garvinc", "yes! im surprised not alot of people talked about this")}
     await sw.evaluate(() => chrome.windows.create({ url: chrome.runtime.getURL("popup.html"), type: "popup", width: 380, height: 420 }));
     const popup = await opened;
     await popup.locator(".big").waitFor({ timeout: 10000 }).catch(async () => assert.fail("popup did not recognise the X page: " + await popup.locator("#trBody").innerText()));
-    assert.match(await popup.locator(".big").innerText(), /3\s*段已翻译/);
+    assert.match(await popup.locator(".big").innerText(), /[34]\s*段已翻译/);
     console.log("PASS real extension: popup in its own window counts the X page's translations");
 
     const diag = await sw.evaluate(async () => { const [t] = await chrome.tabs.query({ url: "https://x.com/*" }); return chrome.tabs.sendMessage(t.id, { type: "trDiag" }); });
     assert.equal(diag.site, "x");
-    assert.equal(diag.counts.done, 3);
+    assert.ok(diag.counts.done >= 3 && diag.onPage >= 3, JSON.stringify(diag.counts));
     assert.deepEqual(diag.trace.errors, []);
     console.log("PASS real extension: 诊断 answers from the X page");
   } finally {

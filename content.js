@@ -39,25 +39,31 @@
   };
 
   const q = (el, sel) => el.querySelector(sel);
+  // X's markup, with and without its data-testid attributes (dropped 2026-12): a post is an <article>, its text the
+  // <div lang> inside, its author the /handle before /status/ in its own link.
+  const POST = "article";
   const text = el => {
-    const node = q(el, '[data-testid="tweetText"]')?.cloneNode(true);
+    const node = q(el, '[data-testid="tweetText"], div[lang]')?.cloneNode(true);
     node?.querySelectorAll(".xrf-tr, .xrf-tr-toggle").forEach(n => n.remove());
     return (node?.textContent || "").slice(0, MAX_TEXT);
   };
-  const handle = el => (q(el, '[data-testid="User-Name"] a[href^="/"]')?.getAttribute("href") || "").replace("/", "");
+  const handle = el => (q(el, '[data-testid="User-Name"] a[href^="/"]')?.getAttribute("href") || "").replace("/", "")
+    || (q(el, 'a[href*="/status/"]')?.getAttribute("href") || "").match(/^\/([^/]+)\/status\//)?.[1] || "";
+  const displayName = el => (q(el, '[data-testid="User-Name"] a[href^="/"]')
+    || [...el.querySelectorAll(`a[href="/${handle(el)}" i]`)].find(a => { const t = a.textContent.trim(); return t && !t.startsWith("@"); }))?.textContent || "";
   const tweetId = el => (q(el, 'a[href*="/status/"]')?.getAttribute("href") || "").split("/status/")[1]?.split(/[/?]/)[0] || "";
   const isReplyPage = () => /\/status\/\d+/.test(location.pathname);
   const hiddenCount = () => stats.byRule + stats.byJev;
 
   function extract(article) {
     return { id: tweetId(article), text: text(article), handle: handle(article),
-      displayName: (q(article, '[data-testid="User-Name"] a[href^="/"]')?.textContent || "").trim().slice(0, 100),
-      verified: !!q(article, 'svg[data-testid="icon-verified"]'), hasLink: !!q(article, 'a[href^="http"], a[href*="t.co/"]') };
+      displayName: displayName(article).trim().slice(0, 100),
+      verified: !!q(article, 'svg[data-testid="icon-verified"], svg[aria-label*="认证"], svg[aria-label*="erified"]'), hasLink: !!q(article, 'a[href^="http"], a[href*="t.co/"]') };
   }
 
   function originalTweet() {
     const id = location.pathname.match(/\/status\/(\d+)/)?.[1];
-    const original = [...document.querySelectorAll('article[data-testid="tweet"]')].find(el => tweetId(el) === id);
+    const original = [...document.querySelectorAll(POST)].find(el => tweetId(el) === id);
     return original ? extract(original) : { handle: "", text: "" };
   }
 
@@ -220,8 +226,8 @@
   });
 
   function scan(root) {
-    if (root.matches?.('article[data-testid="tweet"]')) consider(root);
-    root.querySelectorAll?.('article[data-testid="tweet"]').forEach(consider);
+    if (root.matches?.(POST)) consider(root);
+    root.querySelectorAll?.(POST).forEach(consider);
   }
 
   function setEnabled(on) {

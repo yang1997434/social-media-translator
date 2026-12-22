@@ -10,7 +10,9 @@
     || (/(^|\.)(x\.com|twitter\.com)$/.test(host) ? "x" : /(^|\.)reddit\.com$/.test(host) ? "reddit" : null);
   if (SITE !== "x" && SITE !== "reddit") return;
   const SELECTOR = {
-    x: ['[data-testid="tweetText"]', '[data-testid="UserDescription"]', '[data-testid="trend"] span',   // trend rows: only the leaf span with the name survives the innermost-only filter
+    // Post text: X dropped its data-testid attributes (2026-12), what is left to go by is the <div lang> every post's text
+    // sits in. Both are listed; on the older markup they are the same element.
+    x: ['[data-testid="tweetText"]', "article div[lang]", '[data-testid="UserDescription"]', '[data-testid="trend"] span',   // trend rows: only the leaf span with the name survives the innermost-only filter
       // Articles (x.com/<user>/article/<id>): the title and each Draft.js block; code blocks stay as written.
       '[data-testid="twitter-article-title"]', ".longform-unstyled", ".longform-header-one", ".longform-header-two", ".longform-header-three",
       ".longform-blockquote", ".longform-ordered-list-item", ".longform-unordered-list-item"].join(", "),
@@ -198,11 +200,14 @@
 
   // X's own Grok translation ("翻译自 英语 · 显示原文" / "Translated from English · Show original") sits next to the tweet text.
   // Such a tweet is X's to handle in both states: it already reads Chinese, and when the user clicks 显示原文 they want the
-  // original — re-translating it would undo the click.
+  // original — re-translating it would undo the click. The label is a short sibling of the text or of a wrapper or two
+  // around it; a long sibling is another post (a quote), whose label says nothing about this one.
   const X_OWN = /翻译自|显示原文|显示译文|显示翻译|Translated (?:from|by)|Show (?:original|translation)/;
+  const X_TEXT = '[data-testid="tweetText"], article div[lang]';
   function ownedBySite(el) {
-    if (SITE !== "x" || el.getAttribute("data-testid") !== "tweetText" || !el.parentElement) return false;
-    for (const sib of el.parentElement.children) if (sib !== el && X_OWN.test(sib.textContent || "")) return true;
+    if (SITE !== "x" || !el.matches(X_TEXT)) return false;
+    for (let node = el, up = 0; node.parentElement && up < 3 && node.tagName !== "ARTICLE"; node = node.parentElement, up++)
+      for (const sib of node.parentElement.children) { const t = sib === node ? "" : sib.textContent || ""; if (t.length < 60 && X_OWN.test(t)) return true; }
     return false;
   }
 
@@ -368,14 +373,15 @@
   // that were left alone. Text is cut short; nothing here leaves the page until the user pastes it somewhere.
   function diagnose() {
     const cut = (t, n) => String(t || "").replace(/\s+/g, " ").trim().slice(0, n);
-    const tag = el => el.tagName.toLowerCase() + (el.dataset.testid ? `[${el.dataset.testid}]` : "") + (el.getAttribute("role") ? `(role=${el.getAttribute("role")})` : "") + (el.getAttribute("lang") ? `{${el.getAttribute("lang")}}` : "");
+    const tag = el => el.tagName.toLowerCase() + (el.dataset.testid ? `[${el.dataset.testid}]` : "") + (el.getAttribute("role") ? `(role=${el.getAttribute("role")})` : "") + (el.getAttribute("lang") ? `{${el.getAttribute("lang")}}` : "")
+      + (el.getAttribute("aria-label") ? `<${cut(el.getAttribute("aria-label"), 24)}>` : "") + (el.getAttribute("dir") ? "~" + el.getAttribute("dir") : "");
     const block = el => ({ state: el.dataset.xrfTr || "untouched", why: el.dataset.xrfWhy || undefined, sel: tag(el), text: cut(extract(el).text, 60),
       classes: [...el.classList].filter(c => c.startsWith("xrf-")).join(" ") || undefined, visible: visible(el), size: [el.offsetWidth, el.offsetHeight],
       around: el.parentElement ? [...el.parentElement.children].filter(s => s !== el).map(s => `${tag(s)} ${cut(s.textContent, 40)}`) : [] });
     function outline(el, depth = 0, out = []) {
       if (out.length > 90 || depth > 9 || el.matches(OURS)) return out;
       const own = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join(" ");
-      if (el.dataset.testid || el.getAttribute("lang") || el.getAttribute("role") || cut(own, 1)) out.push(`${" ".repeat(depth)}${tag(el)}${cut(own, 1) ? " " + JSON.stringify(cut(own, 30)) : ""}`);
+      if (el.dataset.testid || el.getAttribute("lang") || el.getAttribute("role") || el.getAttribute("aria-label") || el.getAttribute("dir") || cut(own, 1)) out.push(`${" ".repeat(depth)}${tag(el)}${cut(own, 1) ? " " + JSON.stringify(cut(own, 30)) : ""}`);
       for (const c of el.children) outline(c, depth + 1, out);
       return out;
     }
@@ -392,7 +398,10 @@
     return { version: chrome.runtime.getManifest().version, site: SITE, path: location.pathname, ua: navigator.userAgent, pageLang: document.documentElement.lang,
       enabled, mode: cfg.mode, stats: pageStats(), inflight, queued: queue.length, counts, trace, observing: !!io, watching: !!mo,
       filter: { bars: document.querySelectorAll(".xrf-bar").length }, onPage: document.querySelectorAll(SELECTOR).length,
-      loose: [...document.querySelectorAll(SELECTOR)].filter(el => !el.closest(post)).slice(0, 20).map(block), posts };
+      loose: [...document.querySelectorAll(SELECTOR)].filter(el => !el.closest(post)).slice(0, 20).map(block), posts,
+      // What is on the page besides posts (side column, profile header): where trends and bios live.
+      regions: [...document.querySelectorAll("aside, section, [role=complementary], [role=region], header")].filter(el => !el.querySelector(post) && !el.closest(post) && cut(el.textContent, 1))
+        .filter((el, _i, all) => !all.some(o => o !== el && o.contains(el))).slice(0, 6).map(el => outline(el).slice(0, 60)) };
   }
 
   const applyConfig = guard(async function applyConfigImpl() {

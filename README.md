@@ -106,6 +106,7 @@ node test/translate.test.js                               # 语言识别 + 模�
 node test/sw.load.test.js                                 # 后台实际请求链：多脚本加载、排队/并发、流式、缓存、错误
 # 启动下方本地服务器后，安装了 playwright 的环境可运行：
 node test/browser.acceptance.js                          # 浏览器模拟验收（不调用真实 API）
+node test/extension.real.js                              # 真实 Chromium 里解压加载整个扩展：权限、x.com 上翻译、独立窗口的弹窗
 node test/providers.test.js                               # Key 识别只发给对应公司、国内/国际站判断、各家请求体、stream_options 回退
 node test/stream-timeout.test.js                         # 流式返回卡住时正确超时
 node test/stream.test.js                                 # SSE 尾帧、UTF-8 分块、JSON 兼容及服务错误

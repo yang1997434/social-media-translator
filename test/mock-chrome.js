@@ -19,7 +19,7 @@
     cerebras: { name: "Cerebras", baseUrl: "https://api.cerebras.ai/v1", model: "qwen-3.8-27b", thinking: "reasoning_effort", keyHint: "粘贴 Cerebras API Key（csk-…）", keyUrl: "https://cloud.cerebras.ai/", prices: { "qwen-3.8-27b": [0.99 * USD, 1.49 * USD] } },
     openrouter: { name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", model: "google/gemini-3.1-flash-lite", thinking: "openrouter", keyHint: "粘贴 OpenRouter API Key（sk-or-…）", keyUrl: "https://openrouter.ai/keys", prices: { "google/gemini-3.1-flash-lite": [0.25 * USD, 1.5 * USD] } },
   };
-  const DEFAULTS = { enabled: true, provider: "siliconflow", keys: {}, models: {}, mode: "replace", sites: { x: true, reddit: true }, fab: qs.get("fab") !== "0", concurrency: 3, batch: 6, priceIn: null, priceOut: null };
+  const DEFAULTS = { enabled: true, provider: "siliconflow", keys: {}, models: {}, mode: "replace", sites: { x: true, reddit: true }, concurrency: 3, batch: 6, priceIn: null, priceOut: null };
   if (qs.get("configured") !== "0") sync.mem.tr = { provider: qs.get("provider") || "siliconflow", keys: { siliconflow: "sk-mock", cerebras: "csk-mock" }, mode: qs.get("mode") || "replace" };
   local.mem.recent = [{ id: "201", t: "Great insights! Leveraging AI to unlock efficiency is truly the future of work.", h: "growthguru", reason: "AI 套话", p: 0.91, ts: 1 },
     { id: "202", t: "Honest question: does the fix apply to the CLI too?", h: "dev_amy", reason: "跑题", p: 0.76, ts: 2 }];
@@ -37,7 +37,7 @@
     trDefaults: async () => ({ defaults: DEFAULTS, providers: PROVIDERS }),
     usage: async () => { const n = Number(qs.get("devices")) || 1; return { tstats: local.mem.tstats || null, stats: local.mem.stats || null,
       devices: { tstats: local.mem.tstats ? n : 0, stats: local.mem.stats ? 1 : 0, others: Array.from({ length: n - 1 }, (_, i) => Date.now() - (3 + i * 120) * 60000) } }; },
-    trConfig: async () => { const t = await tr(); return { configured: !!t.apiKey, enabled: t.enabled !== false, sites: t.sites, fab: t.fab !== false, mode: t.mode, concurrency: t.concurrency, batch: t.batch, provider: t.provider, providerName: t.providerName, model: t.model, price: t.price }; },
+    trConfig: async () => { const t = await tr(); return { configured: !!t.apiKey, enabled: t.enabled !== false, sites: t.sites, mode: t.mode, concurrency: t.concurrency, batch: t.batch, provider: t.provider, providerName: t.providerName, model: t.model, price: t.price }; },
     trTest: async () => { await new Promise(r => setTimeout(r, 600)); return { ok: true, sample: "说实话这是我见过对整件事最好的解读，[[0]] 一针见血 😂", ttfbMs: 412, totalMs: 1380, tps: 96.4 }; },
     // Key detection as background.js does it, minus the network: shape → one company (answers after a beat) or a choice.
     trDetect: async ({ key, company }) => {
@@ -68,6 +68,5 @@
         : m.type === "getTrStats" ? (window.__pageOn ? { enabled: true, site: "generic", translated: 12, failed: 0, pending: 2 } : /x\.com|reddit/.test(qs.get("url") || "x.com") ? { enabled: true, site: "x", translated: 23, failed: 0, pending: 3 } : null)
         : m.type === "trTogglePage" ? { enabled: (window.__pageOn = !window.__pageOn), configured: true } : { ok: true } },
     permissions: { contains: async () => true, request: async () => true },
-    scripting: { insertCSS: async () => {}, executeScript: async () => {} },
   };
 })();

@@ -4,7 +4,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const assert = require("node:assert/strict");
 const base = "http://localhost:8766";
 (async () => {
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const browser = await chromium.launch({ ...(process.env.PW_CHANNEL === "none" ? {} : { channel: process.env.PW_CHANNEL || "chrome" }), headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1100, height: 4000 } });
     page.setDefaultTimeout(10000);
@@ -50,8 +50,14 @@ const base = "http://localhost:8766";
     await done();
     assert.ok(await page.evaluate(() => window.requests.length) >= 3);
     console.log("PASS X: concurrent streamed responses render immediately");
-    assert.equal(await page.locator(".xrf-fab").count(), 0, "X translates on its own: no side tab");
-    console.log("PASS X: no side tab");
+    // 复制诊断: every post with the state of its text and why it was left alone.
+    const diag = await message({ type: "trDiag" });
+    assert.equal(diag.site, "x");
+    const byId = id => diag.posts.find(p => p.id === id);
+    assert.equal(byId("/thsottiaux/status/100").blocks[0].state, "done");
+    assert.equal(byId("/thsottiaux/status/100").outline, undefined, "a translated post needs no outline");
+    assert.ok(diag.counts.done >= 3);
+    console.log("PASS diagnostics: posts, states and counts");
     // Trend rows: the name span is translated, the Chinese category / count spans are left alone, the menu button untouched.
     await page.waitForFunction(() => [...document.querySelectorAll('#trends [data-testid="trend"]')].every(t => t.querySelector(".xrf-tr")));
     // 関 is a Japanese variant (ICU maps it to 关), so X's half-localised "関東地方 的趋势" label is translated too — harmless.
@@ -64,6 +70,12 @@ const base = "http://localhost:8766";
     assert.equal(await page.locator("#grok-zh .xrf-tr, #grok-orig .xrf-tr").count(), 0);
     assert.ok(!(await page.evaluate(() => window.requests.some(r => r.texts.some(t => /Qwen-Image-2\.1/.test(t))))), "never sent to the model");
     console.log("PASS X Grok-translated tweets are left to X, no tokens spent, 显示原文 not undone");
+    const skipped = (await message({ type: "trDiag" })).posts;
+    assert.equal(skipped.find(p => p.id === "/Alibaba_Qwen/status/301").blocks[0].why, "site-translated");
+    assert.match(skipped.find(p => p.id === "/Alibaba_Qwen/status/301").blocks[0].around.join(" "), /显示译文/);
+    assert.ok(skipped.find(p => p.id === "/Alibaba_Qwen/status/301").outline.some(l => /tweetText/.test(l)), "a post left alone comes with its outline");
+    assert.equal(skipped.find(p => p.id === "/zh_user/status/102").blocks[0].why, "already-chinese");
+    console.log("PASS diagnostics: why a post was skipped, what sits next to it, its outline");
     // SPA navigation that swaps <body> (Turbo-style): new content must still be picked up without a reload.
     await page.evaluate(() => {
       const nb = document.createElement("body"); nb.innerHTML = '<div id="timeline"><article data-testid="tweet"><div data-testid="tweetText" lang="en"><span>Content rendered after a body swap.</span></div></article></div>';
@@ -111,71 +123,8 @@ const base = "http://localhost:8766";
     });
     await page.waitForFunction(() => [...document.querySelectorAll("#repaired-batch .xrf-tr")].every((el, i) => el.textContent === `最终修复译文 ${i}`));
     console.log("PASS final repaired batch replaces an incorrect streamed preview");
-    await page.goto(base + "/test/generic.fixture.html");
-    assert.equal((await message({ type: "getTrStats" })).enabled, false);
-    // Side tab: present on any page, click translates, click again restores; never translated itself; hidden by the setting.
-    await page.locator(".xrf-fab").waitFor();
-    assert.equal(await page.locator(".xrf-fab-label").textContent(), "翻译此页");
-    // Drag it down the edge: position changes, nothing toggles, and the new height is remembered.
-    const fabY = async () => page.evaluate(() => { const r = document.querySelector(".xrf-fab").getBoundingClientRect(); return Math.round(r.top + r.height / 2); });
-    const y0 = await fabY();
-    await page.mouse.move(1090, y0); await page.mouse.down(); for (let i = 1; i <= 10; i++) await page.mouse.move(1090, y0 + i * 20); await page.mouse.up();
-    await page.waitForTimeout(200);
-    assert.ok(Math.abs(await fabY() - (y0 + 200)) <= 3, "moved by the drag distance");
-    assert.equal(await page.locator(".xrf-fab-label").textContent(), "翻译此页");
-    assert.equal(await page.locator(".xrf-tr").count(), 0, "a drag is not a click");
-    assert.ok(Math.abs(await page.evaluate(() => window.__mock.local.mem.fabY * innerHeight) - (y0 + 200)) <= 3, "position saved");
-    console.log("PASS side tab: draggable along the edge, drag never toggles, height persisted");
-    await page.locator(".xrf-fab").hover();
-    await page.locator(".xrf-fab").click();
-    await done();
-    assert.match(await page.locator(".xrf-fab-label").textContent(), /^还原此页 · \d+ 段$/);
-    assert.equal(await page.locator(".xrf-fab .xrf-tr, .xrf-fab[data-xrf-tr]").count(), 0);
-    await page.locator(".xrf-fab").click();
-    await page.waitForFunction(() => !document.querySelector(".xrf-tr"));
-    assert.equal(await page.locator(".xrf-fab-label").textContent(), "翻译此页");
-    console.log("PASS side tab: translate / restore from the page edge, kept out of translation");
-    await page.goto(base + "/test/generic.fixture.html?fab=0");
-    await page.waitForTimeout(400);
-    assert.equal(await page.locator(".xrf-fab").count(), 0);
-    console.log("PASS side tab: hidden by the setting");
-    // Extension reloaded while the page stays open: the orphaned script loses chrome.storage. Resizing must not throw,
-    // and the dead side tab goes away on the next touch.
-    await page.goto(base + "/test/generic.fixture.html");
-    await page.locator(".xrf-fab").waitFor();
-    await page.evaluate(() => { chrome.runtime.id = undefined; chrome.storage = undefined; });
-    await page.setViewportSize({ width: 900, height: 3000 });
-    await page.waitForTimeout(100);
-    assert.deepEqual(errors, [], "resize after the extension was reloaded");
-    await page.locator(".xrf-fab").dispatchEvent("pointerdown", { button: 0, pointerId: 1 });
-    assert.equal(await page.locator(".xrf-fab").count(), 0);
-    assert.deepEqual(errors, []);
-    await page.setViewportSize({ width: 1100, height: 4000 });
-    console.log("PASS side tab: no errors after an extension reload; the orphaned tab removes itself");
-    await page.goto(base + "/test/generic.fixture.html");
-    await message({ type: "trTogglePage" });
-    await page.waitForFunction(() => window.requests.length > 0);
-    await message({ type: "trTogglePage" });
-    await page.waitForTimeout(1000);
-    assert.equal(await page.locator(".xrf-tr").count(), 0);
-    await message({ type: "trTogglePage" });
-    await done();
-    const first = (await message({ type: "getTrStats" })).translated;
-    assert.equal(await page.locator("nav .xrf-tr, pre .xrf-tr, footer .xrf-tr").count(), 0);
-    assert.equal(await page.locator("li.xrf-replaced").count(), 2, await page.locator("body").innerHTML());
-    await message({ type: "trTogglePage" });
-    await message({ type: "trTogglePage" });
-    await done();
-    assert.equal((await message({ type: "getTrStats" })).translated, first);
-    await page.evaluate(() => chrome.storage.sync.set({ tr: { ...window.__mock.sync.mem.tr, enabled: false } }));
-    await page.waitForFunction(() => !document.querySelector(".xrf-tr"));
-    assert.equal((await message({ type: "getTrStats" })).enabled, false);
-    await message({ type: "trTogglePage" });
-    await done();
-    assert.equal(await page.evaluate(() => window.__mock.sync.mem.tr.enabled), true);
-    console.log("PASS generic: manual start, restore mid-request, restart, counts, global switch, protected blocks");
-    for (const site of ["x", "reddit", "generic"]) {
-      await page.goto(base + "/test/generic.fixture.html");
+    for (const site of ["x", "reddit"]) {
+      await page.goto(base + "/test/blank.fixture.html");
       await page.evaluate(site => {
         document.documentElement.dataset.xrfSite = site;
         window.__xrfTr = false;
@@ -187,7 +136,6 @@ const base = "http://localhost:8766";
         });
       }, site);
       await page.addScriptTag({ url: base + "/translator.js" });
-      if (site === "generic") await message({ type: "trTogglePage" });
       await done();
       assert.equal(await page.locator(".xrf-tr").count(), 8);
       assert.equal(await page.locator("p").nth(8).getAttribute("data-xrf-tr"), "skip");
@@ -195,30 +143,6 @@ const base = "http://localhost:8766";
       console.log(`PASS ${site}: Traditional, Arabic, Thai, Hindi, Hebrew, Korean, short/mixed text; Simplified skipped`);
     }
     await page.addInitScript(() => { window.slowFirst = location.search.includes("slow") ? 4000 : 0; });
-    // Layout survives in-place replacement: lengths in ch/em on the element itself, px line-heights in a fixed 3-line box,
-    // pseudo-element bullets, HTML source line breaks, and the hover pill.
-    await page.goto(base + "/test/layout.fixture.html");
-    const boxes = () => page.evaluate(() => Object.fromEntries(["title", "lede", "p1", "li1", "desc", "one"].map(id => {
-      const el = document.getElementById(id), cs = getComputedStyle(el);
-      return [id, { w: Math.round(el.getBoundingClientRect().width), h: Math.round(el.getBoundingClientRect().height), mb: cs.marginBottom, pl: cs.paddingLeft }]; })));
-    const orig = await boxes();
-    const bullet = await page.evaluate(() => getComputedStyle(document.getElementById("li1"), "::before").fontSize);
-    await message({ type: "trTogglePage" });
-    await page.waitForFunction(() => document.querySelectorAll(".xrf-tr").length === 7 && !document.querySelector(".xrf-tr-loading"));
-    const now = await boxes();
-    assert.equal(now.lede.w, orig.lede.w, "max-width: 34ch keeps its width (was 0: one character per line)");
-    for (const id of ["title", "lede", "p1"]) assert.equal(now[id].mb, orig[id].mb, id + " keeps its em margin");
-    assert.equal(now.lede.pl, orig.lede.pl, "em padding kept");
-    assert.equal(now.one.h, 20, "a 20px line stays 20px");
-    assert.equal(now.desc.h % 20, 0, "the 3-line box holds whole 20px lines, none cut in half");
-    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("li1"), "::before").fontSize), bullet, "::before bullet keeps its size");
-    assert.ok(!(await page.evaluate(() => window.requests.some(r => r.texts.some(t => t.includes("\n"))))), "HTML source line breaks are not sent as line breaks");
-    await page.hover("#one");
-    assert.equal(await page.evaluate(() => document.getElementById("one").getBoundingClientRect().height), 20, "the 原文 pill does not grow the line on hover");
-    await message({ type: "trTogglePage" });
-    await page.waitForFunction(() => !document.querySelector(".xrf-tr"));
-    assert.deepEqual(await boxes(), orig, "restore puts every length back");
-    console.log("PASS layout: ch/em lengths, px line-heights, pseudo bullets, source line breaks, hover pill, clean restore");
     await page.goto(base + "/test/x-article.fixture.html");
     await done();
     await page.waitForFunction(() => document.querySelectorAll(".xrf-tr").length === 6);
@@ -267,25 +191,24 @@ const base = "http://localhost:8766";
     await page.waitForSelector(".xrf-tr-err");
     assert.match((await message({ type: "getTrStats" })).lastError, /后台未响应/);
     console.log("PASS missing worker: watchdog still offers retry");
-    await page.goto(base + "/test/generic.fixture.html");
+    await page.goto(base + "/test/blank.fixture.html");
     await page.evaluate(() => {
-      document.body.innerHTML = "";
-      for (let i = 0; i < 8; i++) {
-        const p = document.createElement("p"); p.textContent = `Paragraph ${i}: ` + "Long text for translation. ".repeat(40); document.body.append(p);
-      }
+      document.documentElement.dataset.xrfSite = "x";
+      window.__xrfTr = false;
+      document.body.innerHTML = '<p data-testid="tweetText" style="position:absolute;top:-160px;height:30px">Prefetch paragraph above the screen</p><p data-testid="tweetText" style="position:absolute;top:100px">Visible paragraph must go first</p>';
     });
-    await message({ type: "trTogglePage" });
-    await done();
-    assert.ok(await page.evaluate(() => window.requests.every(r => r.texts.length === 1)));
-    console.log("PASS long paragraphs use separate batches");
-    await page.goto(base + "/test/generic.fixture.html");
-    await page.evaluate(() => {
-      document.body.innerHTML = '<p style="position:absolute;top:-160px;height:30px">Prefetch paragraph above the screen</p><p style="position:absolute;top:100px">Visible paragraph must go first</p>';
-    });
-    await message({ type: "trTogglePage" });
+    await page.addScriptTag({ url: base + "/translator.js" });
     await done();
     assert.equal(await page.evaluate(() => window.requests[0].texts[0]), "Visible paragraph must go first");
     console.log("PASS viewport content requested before offscreen prefetch");
+    // Any page but X / Reddit: nothing is injected, nothing runs.
+    await page.goto(base + "/test/blank.fixture.html");
+    await page.evaluate(() => { window.__xrfTr = false; document.body.innerHTML = '<p data-testid="tweetText">An English paragraph on some other site</p>'; });
+    await page.addScriptTag({ url: base + "/translator.js" });
+    await page.waitForTimeout(600);
+    assert.equal(await page.locator("[data-xrf-tr], .xrf-tr, .xrf-fab").count(), 0);
+    assert.equal(await page.evaluate(() => window.requests.length), 0);
+    console.log("PASS other sites: the translator does nothing, no side tab, no requests");
     await page.addInitScript(() => { window.failFirst = true; });
     await page.goto(base + "/test/translate.fixture.html");
     await done();
@@ -299,14 +222,15 @@ const base = "http://localhost:8766";
     console.log("PASS failed batch releases later translations; manual retry works; the rest retry automatically");
     await page.goto(base + "/test/ui.fixture.html?page=popup&url=https://example.com/article");
     const popup = page.frameLocator("#popup");
-    await popup.getByRole("button", { name: "翻译此页", exact: true }).click();
-    await popup.getByRole("button", { name: "还原此页", exact: true }).waitFor();
-    await page.screenshot({ path: "/private/tmp/xrf-popup-acceptance.png" });
-    await popup.getByRole("button", { name: "还原此页", exact: true }).click();
-    await popup.getByRole("button", { name: "翻译此页", exact: true }).waitFor();
+    await popup.getByText("只在 X 和 Reddit 上翻译").waitFor();
+    assert.equal(await popup.getByRole("button", { name: /翻译此页|还原此页/ }).count(), 0);
+    assert.ok(await popup.locator("#diagLink").isHidden());
     assert.equal(await popup.locator("section.card").count(), 1);
     assert.match(await popup.locator("#uMonth").textContent(), /^¥/);
-    console.log("PASS actual popup UI: translate/restore button flow (mock Chrome APIs)");
+    console.log("PASS popup on any other page: says it only works on X and Reddit; no translate button, no diagnostics link");
+    await page.goto(base + "/test/ui.fixture.html?page=popup&url=https://x.com/home");
+    await page.frameLocator("#popup").locator("#diagLink").waitFor();
+    console.log("PASS popup on X: 复制诊断 is offered");
     await page.goto(base + "/test/ui.fixture.html?page=options");
     const options = page.frameLocator("#options");
     await options.locator("#tr_model").waitFor();

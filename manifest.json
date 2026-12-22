@@ -1,12 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Social Media Translator",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "看 X / Reddit 时把外文帖子和评论原地变成中文，像原生中文页一样自然；同时折叠 X 评论区的推广、互动饵、跑题和 AI 套话。",
   "permissions": [
-    "storage",
-    "activeTab",
-    "scripting"
+    "storage"
   ],
   "host_permissions": [
     "https://api.typesafe.ai/*",
@@ -55,8 +53,9 @@
     },
     {
       "matches": [
-        "http://*/*",
-        "https://*/*"
+        "https://x.com/*",
+        "https://twitter.com/*",
+        "https://*.reddit.com/*"
       ],
       "js": [
         "lang.js",
@@ -65,8 +64,6 @@
       "css": [
         "translator.css"
       ],
-      "all_frames": true,
-      "match_origin_as_fallback": true,
       "run_at": "document_idle"
     }
   ],
@@ -86,16 +83,5 @@
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
-  "homepage_url": "https://github.com/yang1997434/social-media-translator",
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "icons/logo.svg"
-      ],
-      "matches": [
-        "http://*/*",
-        "https://*/*"
-      ]
-    }
-  ]
+  "homepage_url": "https://github.com/yang1997434/social-media-translator"
 }

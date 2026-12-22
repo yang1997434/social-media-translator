@@ -34,7 +34,8 @@ async function renderTranslate(tab) {
   const model = (cfg.model || "").split("/").pop();
   $("trSub").innerHTML = `<span>${esc(cfg.providerName || "")}</span><span>·</span><span class="model" title="${esc(cfg.model || "")}">${esc(model)}</span>${cfg.mode === "replace" ? "" : "<span>·</span><span>双语</span>"}`;
   const s = site(tab?.url);
-  if (!s) return renderGeneric(tab);
+  $("diagLink").hidden = !s;
+  if (!s) { body.innerHTML = line("只在 X 和 Reddit 上翻译"); return; }
   if (!cfg.enabled) { body.innerHTML = line("已关闭"); return; }
   if (cfg.sites?.[s] === false) { body.innerHTML = line(`${s === "x" ? "X" : "Reddit"} 已在设置中关闭`); return; }
   const st = await ask(tab, { type: "getTrStats" });
@@ -43,30 +44,14 @@ async function renderTranslate(tab) {
   if (st.pending) translateTimer = setTimeout(() => renderTranslate(tab), 1500);
 }
 
-// Any other page: inject on demand (activeTab), toggle with one button.
-async function renderGeneric(tab) {
-  clearTimeout(translateTimer);
-  const body = $("trBody");
-  const injectable = /^https?:/.test(tab?.url || "");
-  if (!injectable) { body.innerHTML = line("此页面不支持"); return; }
-  const st = await ask(tab, { type: "getTrStats" });
-  const on = !!st?.enabled;
-  body.innerHTML = (on ? progress(st) : "") + `<div class="cta"><button class="${on ? "ghost" : "tr"}" id="pageTr">${on ? "还原此页" : "翻译此页"}</button></div>`;
-  $("pageTr").onclick = async () => {
-    clearTimeout(translateTimer);
-    $("pageTr").disabled = true;
-    try {
-      if (!st) {
-        await chrome.scripting.insertCSS({ target: { tabId: tab.id }, files: ["translator.css"] });
-        await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["lang.js", "translator.js"] });
-      }
-      const r = await ask(tab, { type: "trTogglePage" });
-      if (!r) throw new Error("页面未响应，请刷新后重试");
-      if (r && r.configured === false) { openOptions(); return; }
-    } catch (e) { body.innerHTML = line(esc(e.message), "bad"); return; }
-    translateTimer = setTimeout(() => renderTranslate(tab), 300);
-  };
-  if (on) translateTimer = setTimeout(() => renderTranslate(tab), 1500);
+// 复制诊断: the page's own account of what it translated, skipped and why, for working out why a post was left alone.
+async function copyDiag(tab) {
+  const link = $("diagLink");
+  const d = await ask(tab, { type: "trDiag" });
+  if (!d) { link.textContent = "刷新页面后再试"; return; }
+  await navigator.clipboard.writeText(JSON.stringify(d));
+  link.textContent = "已复制";
+  setTimeout(() => { link.textContent = "复制诊断"; }, 2000);
 }
 
 // Usage strip: cost when the model's price is known, tokens otherwise. Summed over every device on this Chrome account.
@@ -91,6 +76,7 @@ async function init() {
   $("ver").textContent = "v" + chrome.runtime.getManifest().version;
   $("gear").onclick = openOptions; $("optLink").onclick = openOptions;
   const tab = await activeTab();
+  $("diagLink").onclick = () => copyDiag(tab);
   $("trEnabled").onchange = async e => { const { tr } = await chrome.storage.sync.get({ tr: {} }); await chrome.storage.sync.set({ tr: { ...tr, enabled: e.target.checked } }); renderTranslate(tab); };
   chrome.storage.onChanged.addListener((ch, area) => { if (ch.tstats || Object.keys(ch).some(k => k.startsWith("tstats_"))) renderUsage(); });
   renderTranslate(tab);

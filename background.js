@@ -10,7 +10,7 @@ const EMPTY_STATS = { calls: 0, replies: 0, input_tokens: 0, output_tokens: 0, c
 
 // The provider table (hosts, key shapes, default models, prices) lives in providers.js.
 const { USD, PROVIDERS } = XRF_PROVIDERS;
-const TR_DEFAULTS = { enabled: true, provider: "siliconflow", keys: {}, models: {}, mode: "replace", sites: { x: true, reddit: true }, fab: true, concurrency: 3, batch: 6, priceIn: null, priceOut: null };
+const TR_DEFAULTS = { enabled: true, provider: "siliconflow", keys: {}, models: {}, mode: "replace", sites: { x: true, reddit: true }, concurrency: 3, batch: 6, priceIn: null, priceOut: null };
 const LEGACY_MODELS = { "Qwen/Qwen3.5-35B-A3B": PROVIDERS.siliconflow.model };
 const TR_CACHE_MAX = 2000;
 const TR_EMPTY_STATS = { day: "", today: { n: 0, in: 0, out: 0, cost: 0 }, month: "", mon: { n: 0, in: 0, out: 0, cost: 0 }, total: { n: 0, in: 0, out: 0, cost: 0 } };
@@ -312,7 +312,7 @@ async function trTest(provider) {
 
 async function trConfig() {
   const tr = await getTr();
-  return { configured: !!(tr.apiKey && tr.baseUrl && tr.model), enabled: tr.enabled !== false, sites: tr.sites, fab: tr.fab !== false, mode: tr.mode, concurrency: tr.concurrency, batch: tr.batch,
+  return { configured: !!(tr.apiKey && tr.baseUrl && tr.model), enabled: tr.enabled !== false, sites: tr.sites, mode: tr.mode, concurrency: tr.concurrency, batch: tr.batch,
     provider: tr.provider, providerName: tr.provider === "custom" ? hostOf(tr.baseUrl) : PROVIDERS[tr.provider].name, model: tr.model, price: priceOf(tr) };
 }
 
@@ -347,11 +347,6 @@ const HANDLERS = {
     return translate(msg.texts || [], notify).finally(() => clearInterval(heartbeat));
   },
   trConfig: () => trConfig(),
-  // Page translation spans iframes (claude.ai artifacts live in one): the top frame's toggle reaches every frame, a late
-  // frame asks the top frame whether to join, and child counts go up to the top frame's side tab / popup.
-  trFrames: (msg, sender) => { if (sender.tab) chrome.tabs.sendMessage(sender.tab.id, { type: "trFrames", on: !!msg.on }).catch(() => {}); return Promise.resolve({ ok: true }); },
-  trFrameHello: (_msg, sender) => sender.tab ? chrome.tabs.sendMessage(sender.tab.id, { type: "trFrameOn" }, { frameId: 0 }).then(r => ({ on: !!r?.on }), () => ({ on: false })) : Promise.resolve({ on: false }),
-  trFrameStats: (msg, sender) => { if (sender.tab) chrome.tabs.sendMessage(sender.tab.id, { type: "trFrameStats", frameId: sender.frameId, stats: msg.stats }, { frameId: 0 }).catch(() => {}); return Promise.resolve({ ok: true }); },
   usage: () => usage(),
   trDefaults: () => Promise.resolve({ defaults: TR_DEFAULTS, providers: PROVIDERS }),
   trTest: msg => trTest(msg.provider),

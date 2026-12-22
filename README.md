@@ -1,10 +1,10 @@
 # Social Media Translator
 
-> 看 X / Reddit 时，外文帖子和评论**原地**变成中文——译文直接出现在原文的位置、用原文的字体字号，像帖子本来就是中文写的。任何网页右侧有一个半隐藏的小 logo，悬停展开，一键翻译 / 还原整页。顺带折叠 X 评论区的推广、互动饵、跑题和 AI 套话。
+> 看 X / Reddit 时，外文帖子和评论**原地**变成中文——译文直接出现在原文的位置、用原文的字体字号，像帖子本来就是中文写的。只在 X 和 Reddit 上工作，其他网页不注入、不读取。顺带折叠 X 评论区的推广、互动饵、跑题和 AI 套话。
 
 Chrome 扩展，MV3，无构建步骤，自带 Key（国内外 20 多家服务商，粘贴 Key 自动认出是哪家；也能接任意 OpenAI 兼容接口），本地缓存，不经任何中转。
 
-魔改自 [Jason Zhu 的 Reply Filter for X](https://github.com/zhuyansen/x-reply-filter)（MIT）。上游是评论过滤器；这个分支把重心换成了**翻译**：原地翻译引擎、多家服务商与 Key 自动识别、卡死自愈、玻璃质感的弹窗和侧边浮标，评论过滤功能原样保留。
+魔改自 [Jason Zhu 的 Reply Filter for X](https://github.com/zhuyansen/x-reply-filter)（MIT）。上游是评论过滤器；这个分支把重心换成了**翻译**：原地翻译引擎、多家服务商与 Key 自动识别、卡死自愈、玻璃质感的弹窗，评论过滤功能原样保留。
 
 <p align="center"><img src="docs/timeline.png" width="560" alt="X 时间线原地翻译示意：译文占据原文位置，悬停出现「原文」按钮；X 自带 Grok 翻译的推文不重复翻"></p>
 
@@ -18,10 +18,10 @@ Chrome 扩展，MV3，无构建步骤，自带 Key（国内外 20 多家服务�
 | **Key 自动识别** | 粘贴任意一家的 Key，自动认出服务商和账号所在区域（国内 / 国际站），填好默认模型。支持硅基流动、DeepSeek、阿里云百炼、Kimi、智谱、豆包、千帆、MiniMax、OpenAI、Gemini、Claude、Grok、Groq、Cerebras、OpenRouter、Mistral 等；其他 OpenAI 兼容接口填地址即可。各家分别记住 Key 和模型 |
 | **卡死自愈** | 8 秒无首字节 / 流中 15 秒无新内容立刻断开重连；429/5xx 退避重试；页面侧对瞬时错误 3s、6s 自动重试 |
 | **不漏译** | 模型把 `W`、`ratio` 这类短梗原样返回时，自动再发一次强提示请求 |
-| **覆盖面** | X 推文、简介、趋势栏、探索页；Reddit 帖子、正文、评论、右栏「近期帖子」、搜索结果、社区侧栏介绍（在 shadow DOM 里）、「管理社区」；X / Reddit 以外的任意网页右侧浮标一键翻译（可拖到任意高度） |
+| **覆盖面** | X 推文、简介、趋势栏、探索页；Reddit 帖子、正文、评论、右栏「近期帖子」、搜索结果、社区侧栏介绍（在 shadow DOM 里）、「管理社区」 |
 | **花费透明** | 弹窗显示今日 / 本月 / 累计的段数、tokens 和金额；金额按每次请求当时的模型单价记账，换模型不串账；同一 Chrome 账号下多台电脑的用量自动合计 |
 
-<p align="center"><img src="docs/popup.png" width="300" alt="弹窗"> &nbsp; <img src="docs/side-tab.png" width="520" alt="侧边浮标：浅色页配深色玻璃，深色页配浅色玻璃"></p>
+<p align="center"><img src="docs/popup.png" width="300" alt="弹窗"></p>
 
 ## 安装
 
@@ -29,7 +29,7 @@ Chrome 扩展，MV3，无构建步骤，自带 Key（国内外 20 多家服务�
 2. Chrome 打开 `chrome://extensions`，开启右上角「开发者模式」，「加载已解压的扩展程序」选这个目录
 3. 首次安装会自动打开设置页：粘贴任意一家的 API Key（自动识别服务商），点「测试」看到 ✓ 就行
 
-安装时 Chrome 会提示「读取和更改您在所有网站上的数据」——那是为了在每个网页右侧显示浮标。X / Reddit 之外的页面在你点「翻译此页」之前**不读取、不发送任何内容**。
+0.10.0 起只请求 X 和 Reddit 两个站点的权限，其他网页**不注入、不读取、不发送任何内容**。弹窗底部的「复制诊断」会把当前页每条帖子的翻译状态和跳过原因复制到剪贴板，某条没被翻译时用它查原因。
 
 ## 服务商：选哪个
 
@@ -48,7 +48,7 @@ Chrome 扩展，MV3，无构建步骤，自带 Key（国内外 20 多家服务�
 
 > 数字是 2026-09 从日本家宽实测（同一批 6 条推文，各 6–12 轮，思考全部关闭）。为什么不是 Gemini 3.8 Flash / GPT / DeepSeek？Gemini 3 强制思考、首字节 1.6 秒且译文不如 Qwen；OpenRouter 每多一跳约 +1 秒；Groq / SambaNova 上的 gpt-oss、DeepSeek 要么强制思考要么中文一般。硅基流动上旧默认的 `Qwen3.5-35B-A3B` 约 30% 请求无响应，已自动迁移到 3.6。完整对比见下文。
 
-<p align="center"><img src="docs/options.png" width="560" alt="设置页：服务商切换、Key、模型、显示方式、站点、浮标"></p>
+<p align="center"><img src="docs/options.png" width="560" alt="设置页：服务商切换、Key、模型、显示方式、站点"></p>
 
 ### Key 自动识别怎么做的
 
@@ -67,7 +67,6 @@ Chrome 扩展，MV3，无构建步骤，自带 Key（国内外 20 多家服务�
 - **不和 X 自带的 Grok 翻译打架**：推文旁边有「翻译自 英语 · 显示原文」时这条推文完全交给 X。
 - **按各家要求关思考**：`enable_thinking:false`（硅基流动、百炼）、`reasoning_effort:"none"`（Cerebras、OpenAI、Grok、Groq、Mistral，gpt-oss 最低 `low`）、`thinking:{type:"disabled"}`（DeepSeek、Kimi、智谱、豆包、MiniMax——DeepSeek 和豆包默认开着思考）、OpenRouter 的 `reasoning` 对象；Gemini 的接口遇到不认识的字段直接 400，所以什么都不发。Kimi、OpenAI、Claude 不接受自定义 temperature，就不发。个别接口不认 `stream_options` 时自动去掉重试。服务商表在 `providers.js`，再加一家只需加一行和 `manifest.json` 的 `host_permissions`。
 - **本地缓存**：`chrome.storage.local` LRU 2000 条，刷新页面不重复扣费；后台进程内常驻内存、改动后 0.8 秒写回。
-- **侧边浮标**：X / Reddit 已经自动翻译，不显示；其他网页上是透明玻璃，浅色页配深色、深色页配浅色，按页面自己的背景色判断并实时跟随主题切换；按住可沿右边缘上下拖到任意高度，位置记在本机、所有网页共用；设置里可关。
 
 ### 2026-09 实测
 
@@ -108,7 +107,6 @@ node test/sw.load.test.js                                 # 后台实际请求�
 # 启动下方本地服务器后，安装了 playwright 的环境可运行：
 node test/browser.acceptance.js                          # 浏览器模拟验收（不调用真实 API）
 node test/providers.test.js                               # Key 识别只发给对应公司、国内/国际站判断、各家请求体、stream_options 回退
-node test/frames.extension.js                            # 加载真实扩展：跨域 / srcdoc / 后加载 iframe 随侧边标签一起翻译、计数（模型调用在后台被替换）
 node test/stream-timeout.test.js                         # 流式返回卡住时正确超时
 node test/stream.test.js                                 # SSE 尾帧、UTF-8 分块、JSON 兼容及服务错误
 node test/retry.test.js                                  # 503 有限重试及 Retry-After
@@ -124,7 +122,7 @@ open http://localhost:8766/test/ui.fixture.html           # 真实 popup.html / 
 
 ## 隐私
 
-- **翻译**：只发段落文本（链接、@ 已换成占位符）到你填的接口；API Key 存 `chrome.storage.sync`；译文缓存在本机。内容脚本注入所有 http/https 页面只是为了显示右侧的小 logo，X / Reddit 之外的页面在你点「翻译此页」之前不读取、不发送任何内容
+- **翻译**：只发段落文本（链接、@ 已换成占位符）到你填的接口；API Key 存 `chrome.storage.sync`；译文缓存在本机。内容脚本只注入 X 和 Reddit
 - **评论过滤发出去的数据**：原推文正文与作者名、待判定回复的正文与作者名、你确认过的例子文本（各最多 10 条）。不含你的账号、cookie、私信或浏览历史
 - **去向**：只有填了 jev Key 才发，直连 TypeSafe 官方 API；不经任何中转
 - **本机**：例子、判定缓存、待确认列表都在 `chrome.storage.local`；关键词、屏蔽用户、key、各设备的用量计数在 `chrome.storage.sync`
@@ -136,10 +134,10 @@ open http://localhost:8766/test/ui.fixture.html           # 真实 popup.html / 
 - 拿不到粉丝数、注册时间等 DOM 里没有的信号
 - X 时间线本地过滤明确招嫖引流，以及手动屏蔽的用户/自定义关键词，不使用跑题、互动饵规则或调用 jev；详情页评论继续执行完整过滤。识别会结合昵称与正文，且保留用户标记过「误判」的内容。翻译在 X / Reddit 页面自动生效。
 - 两把 key 都存在 `chrome.storage.sync`，随 Chrome 账号同步；不想同步就改成 `local`
-- 无语言标记且只含中日共用汉字的短文本无法可靠区分；普通网页正文识别也可能漏掉特殊布局、iframe 或 Shadow DOM 中的内容
+- 无语言标记且只含中日共用汉字的短文本无法可靠区分
 
 ## 致谢与许可
 
 - 上游：[zhuyansen/x-reply-filter](https://github.com/zhuyansen/x-reply-filter)（Jason Zhu，MIT）——评论过滤的规则、jev 判定和反馈闭环都来自那里
-- 翻译引擎、三家服务商、卡死自愈、弹窗与侧边浮标为本分支新增
+- 翻译引擎、三家服务商、卡死自愈、弹窗为本分支新增
 - MIT License，见 [LICENSE](LICENSE)。仓库和安装包里不含任何 API Key，Key 只存在你浏览器的扩展存储里

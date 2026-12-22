@@ -3,8 +3,19 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;",
 const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e5 ? (n / 1e3).toFixed(0) + "k" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n);
 const yuan = v => v >= 100 ? "¥" + v.toFixed(0) : v >= 1 ? "¥" + v.toFixed(2) : "¥" + v.toFixed(3);
 
-async function activeTab() { const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }); return tab; }
 const site = url => /^https:\/\/(x|twitter)\.com\//.test(url || "") ? "x" : /^https:\/\/([\w-]+\.)?reddit\.com\//.test(url || "") ? "reddit" : null;
+// The page this popup is about. Usually the active tab of the window the popup hangs from. Dia shows the popup in a
+// window of its own, where that tab is the popup itself: then it is the active tab of the last focused browser window,
+// or failing that the X / Reddit tab looked at most recently.
+async function activeTab() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (site(tab?.url)) return tab;
+  const win = await chrome.windows.getLastFocused({ windowTypes: ["normal"] }).catch(() => null);
+  const [front] = win ? await chrome.tabs.query({ active: true, windowId: win.id }) : [];
+  if (site(front?.url)) return front;
+  const ours = (await chrome.tabs.query({ active: true })).filter(t => site(t.url)).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+  return ours[0] || front || tab;
+}
 const ask = (tab, msg) => chrome.tabs.sendMessage(tab.id, msg, { frameId: 0 }).catch(() => null);   // the top frame answers for the whole page
 const openOptions = () => chrome.runtime.openOptionsPage();
 let translateTimer = null;
@@ -34,7 +45,6 @@ async function renderTranslate(tab) {
   const model = (cfg.model || "").split("/").pop();
   $("trSub").innerHTML = `<span>${esc(cfg.providerName || "")}</span><span>·</span><span class="model" title="${esc(cfg.model || "")}">${esc(model)}</span>${cfg.mode === "replace" ? "" : "<span>·</span><span>双语</span>"}`;
   const s = site(tab?.url);
-  $("diagLink").hidden = !s;
   if (!s) { body.innerHTML = line("只在 X 和 Reddit 上翻译"); return; }
   if (!cfg.enabled) { body.innerHTML = line("已关闭"); return; }
   if (cfg.sites?.[s] === false) { body.innerHTML = line(`${s === "x" ? "X" : "Reddit"} 已在设置中关闭`); return; }
@@ -47,7 +57,8 @@ async function renderTranslate(tab) {
 // 复制诊断: the page's own account of what it translated, skipped and why, for working out why a post was left alone.
 async function copyDiag(tab) {
   const link = $("diagLink");
-  const d = await ask(tab, { type: "trDiag" });
+  const d = site(tab?.url) ? await ask(tab, { type: "trDiag" }) : null;
+  if (!site(tab?.url)) { link.textContent = "先切到 X 或 Reddit 的页面"; return; }
   if (!d) { link.textContent = "刷新页面后再试"; return; }
   await navigator.clipboard.writeText(JSON.stringify(d));
   link.textContent = "已复制";

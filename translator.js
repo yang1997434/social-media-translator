@@ -40,6 +40,9 @@
   const autoRetries = new WeakMap();   // el -> automatic retries after transient failures (stall, 5xx, 429, network)
   const TRANSIENT = /超时|无响应|繁忙|限速|网络|后台未响应|\b(?:429|50[0-9])\b/;
   const stats = { translated: 0, failed: 0, lastError: "" };
+  // Where the pipeline got to on this page, for 复制诊断: found -> seen on screen -> queued -> sent -> answered.
+  const trace = { started: 0, scans: 0, found: 0, intersected: 0, queued: 0, sent: 0, answered: 0, errors: [] };
+  const note = e => { if (trace.errors.length < 10) trace.errors.push(String(e?.stack || e?.message || e).slice(0, 300)); };
 
   const alive = () => !dead && !!chrome.runtime?.id;
   function teardown() {
@@ -50,7 +53,7 @@
   const guard = fn => async (...a) => {
     if (!alive()) return teardown();
     try { return await fn(...a); }
-    catch (e) { if (/context invalidated/i.test(String(e?.message || e))) return teardown(); console.warn("[xrf-tr]", e); }
+    catch (e) { if (/context invalidated/i.test(String(e?.message || e))) return teardown(); note(e); console.warn("[xrf-tr]", e); }
   };
 
   // ---- extraction: text with [[n]] placeholders for links / mentions / emoji images ----
@@ -206,13 +209,15 @@
   // ---- pipeline: observe -> queue (document order) -> batch -> background -> stream back ----
   function scan() {
     if (!enabled) return;
-    for (const el of collect()) { el.dataset.xrfTr = "seen"; io.observe(el); }
+    trace.scans++;
+    for (const el of collect()) { trace.found++; el.dataset.xrfTr = "seen"; io.observe(el); }
   }
 
   function onIntersect(entries) {
     for (const en of entries) {
       if (!en.isIntersecting) continue;
       io.unobserve(en.target);
+      trace.intersected++;
       const el = en.target;
       if (el.dataset.xrfTr !== "seen") continue;
       const { text, atoms } = extract(el);
@@ -221,7 +226,7 @@
       el.dataset.xrfTr = "queued";
       const item = { el, text, atoms, generation };
       activeItems.set(el, item);
-      queue.push(item);
+      queue.push(item); trace.queued++;
     }
     pump();
   }
@@ -263,7 +268,7 @@
     if (!items.length) return;
     items.forEach(it => { it.status = "waiting"; it.el.classList.add("xrf-tr-loading"); });
     const reqId = Math.random().toString(36).slice(2);
-    pending.set(reqId, items);
+    pending.set(reqId, items); trace.sent++;
     let resp, timeout;
     const lostWorker = new Promise(resolve => {
       const touch = () => { clearTimeout(timeout); timeout = setTimeout(() => resolve({ error: "翻译后台未响应，请刷新页面后重试" }), 45000); };
@@ -276,6 +281,8 @@
     ]); }
     catch (e) { resp = { error: String(e?.message || e) }; }
     finally { clearTimeout(timeout); watchdogs.delete(reqId); }
+    trace.answered++;
+    if (resp?.error) note(resp.error);
     pending.delete(reqId);
     items.forEach((it, i) => settle(it, resp?.translations?.[i], resp?.error, true));
   });
@@ -327,7 +334,7 @@
 
   function start() {
     if (enabled || !alive()) return;
-    enabled = true;
+    enabled = true; trace.started++;
     stats.translated = 0; stats.failed = 0; stats.lastError = "";
     detectTheme(); watchTheme();
     // ~two tweets ahead: translated before they scroll in.
@@ -383,7 +390,8 @@
     const counts = {};
     for (const el of document.querySelectorAll(SELECTOR)) { const k = (el.dataset.xrfTr || "untouched") + (el.dataset.xrfWhy ? ":" + el.dataset.xrfWhy : ""); counts[k] = (counts[k] || 0) + 1; }
     return { version: chrome.runtime.getManifest().version, site: SITE, path: location.pathname, ua: navigator.userAgent, pageLang: document.documentElement.lang,
-      enabled, mode: cfg.mode, stats: pageStats(), inflight, queued: queue.length, counts,
+      enabled, mode: cfg.mode, stats: pageStats(), inflight, queued: queue.length, counts, trace, observing: !!io, watching: !!mo,
+      filter: { bars: document.querySelectorAll(".xrf-bar").length }, onPage: document.querySelectorAll(SELECTOR).length,
       loose: [...document.querySelectorAll(SELECTOR)].filter(el => !el.closest(post)).slice(0, 20).map(block), posts };
   }
 

@@ -63,7 +63,8 @@
     runtime: { id: "mock", getManifest: () => ({ version: "0.6.0-mock" }), openOptionsPage: () => alert("openOptionsPage()"), getURL: p => "/" + p,
       sendMessage: async msg => { const h = handlers[msg.type]; if (!h) throw new Error("no handler " + msg.type); return h(msg); },
       onMessage: { addListener: fn => { onMessage = fn; window.__mock.onMessage = fn; } } },
-    tabs: { query: async () => [{ id: 1, url: qs.get("url") || "https://x.com/thsottiaux/status/100" }],
+    windows: { getLastFocused: async () => ({ id: 3 }) },
+    tabs: { query: async q => (qs.get("ownwindow") && q?.currentWindow) ? [{ id: 9 }] : [{ id: 1, url: qs.get("url") || "https://x.com/thsottiaux/status/100", lastAccessed: 1 }],
       sendMessage: async (_id, m) => m.type === "getStats" ? { scanned: 34, byRule: 2, byJev: 5, pending: 1, note: "", enabled: true }
         : m.type === "getTrStats" ? (window.__pageOn ? { enabled: true, site: "generic", translated: 12, failed: 0, pending: 2 } : /x\.com|reddit/.test(qs.get("url") || "x.com") ? { enabled: true, site: "x", translated: 23, failed: 0, pending: 3 } : null)
         : m.type === "trTogglePage" ? { enabled: (window.__pageOn = !window.__pageOn), configured: true } : { ok: true } },

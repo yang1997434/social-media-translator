@@ -1,5 +1,5 @@
 #!/bin/bash
-# Package only what the browser needs. Never ships worker/ (contains .dev.vars locally) or tests.
+# Package only what the browser needs; tests stay out.
 set -euo pipefail
 cd "$(dirname "$0")"
 V=$(python3 -c "import json;print(json.load(open('manifest.json'))['version'])")

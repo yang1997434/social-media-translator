@@ -24,8 +24,8 @@ const shownOriginal = (who, id, text) => `<article role="none">${head(who, id, w
 // The same page in the markup X had before, to keep both working.
 const old = (who, id, text) => `<article data-testid="tweet"><div data-testid="User-Name"><a href="/${who}"><b>${who}</b></a></div><a href="/${who}/status/${id}"><time>1h</time></a>
   <div data-testid="tweetText" lang="en" dir="auto"><span>${text}</span></div></article>`;
-const page = (...posts) => `<!doctype html><html lang="zh-cn"><head><meta charset="utf-8"><title>X</title></head><body><main>${posts.join("\n")}</main></body></html>`;
-const X_PAGE = page(
+const html = (...posts) => `<!doctype html><html lang="zh-cn"><head><meta charset="utf-8"><title>X</title></head><body><main>${posts.join("\n")}</main></body></html>`;
+const X_PAGE = html(
   byX("abdushbag", 1, "就连 rex 里的复制动画都让人很爽"),
   reply("prasdud", 2, "crazy that the only thing that will kill ghostty is rex"),
   reply("bananjeans", 3, "good terminal is when flashy colors and animations"),
@@ -33,7 +33,15 @@ const X_PAGE = page(
   reply("garvinc", 5, "yes! im surprised not alot of people talked about this"),
   reply("moonboy", 6, "$PEPE to the moon 🚀🚀"),
   shownOriginal("tsixash", 7, "this actually makes me so mad"));
-const X_OLD_PAGE = page(old("abdushbag", 1, "even the copy animation in rex is satisfying"), old("prasdud", 2, "crazy that the only thing that will kill ghostty is rex"));
+// An article (x.com/<user>/status/<id>) as X serves it since 2026-12, copied from a real one: plain tags, no longform-* classes.
+const ARTICLE = `<article><div dir="auto"><span>快来看看最新的版本发布！</span></div><h1 data-article-part="title" dir="auto">Antigravity CLI Releases</h1><span>14 分钟阅读</span>
+  <div class="x-article-body"><style>.x{color:red}</style><div>
+  <p dir="auto"><b><strong style="white-space: pre-wrap;">TLDR:</strong></b><span style="white-space: pre-wrap;"> Two releases ship many improvements.</span></p>
+  <h3 dir="auto"><span style="white-space: pre-wrap;">Parallel execution</span></h3>
+  <ul dir="auto"><li value="1"><span style="white-space: pre-wrap;">Tool calls now run concurrently.</span></li><li value="2"><span style="white-space: pre-wrap;">Text reads omit line numbers.</span></li></ul>
+  <blockquote dir="auto"><span>Threads should never stop.</span></blockquote><pre dir="auto"><code>npm install something</code></pre>
+  </div></div><div dir="auto"><span>🚀 Developer Relations</span></div></article>`;
+const X_OLD_PAGE = html(old("abdushbag", 1, "even the copy animation in rex is satisfying"), old("prasdud", 2, "crazy that the only thing that will kill ghostty is rex"));
 
 (async () => {
   // A stand-in for the model: answers every batch with one Chinese line per text.
@@ -56,7 +64,17 @@ const X_OLD_PAGE = page(old("abdushbag", 1, "even the copy animation in rex is s
   try {
     const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent("serviceworker", { timeout: 15000 });
     await sw.evaluate(port => chrome.storage.sync.set({ tr: { enabled: true, provider: "custom", customBase: `http://127.0.0.1:${port}/v1`, keys: { custom: "test" }, models: { custom: "stand-in" } } }), server.address().port);
-    await ctx.route(/^https:\/\/x\.com\//, r => r.fulfill({ contentType: "text/html; charset=utf-8", body: /\/old\//.test(r.request().url()) ? X_OLD_PAGE : X_PAGE }));
+    await ctx.route(/^https:\/\/x\.com\//, r => r.fulfill({ contentType: "text/html; charset=utf-8", body: /\/old\//.test(r.request().url()) ? X_OLD_PAGE : /\/article\//.test(r.request().url()) ? html(ARTICLE) : X_PAGE }));
+    const art = await ctx.newPage();
+    await art.goto("https://x.com/erintwalsh_/article/8");
+    await art.waitForFunction(() => document.querySelectorAll('[data-xrf-tr="done"]').length >= 6, null, { timeout: 15000 })
+      .catch(async () => assert.fail("the article was not translated: " + JSON.stringify(await art.evaluate(() => [...document.querySelectorAll("[data-xrf-tr]")].map(e => e.tagName + ":" + e.dataset.xrfTr)))));
+    assert.deepEqual(await art.evaluate(() => [...document.querySelectorAll('[data-xrf-tr="done"]')].map(e => e.tagName)), ["H1", "P", "H3", "LI", "LI", "BLOCKQUOTE"]);
+    assert.match(await art.locator("article li").first().innerText(), /译文/);
+    assert.equal(await art.locator("article pre").innerText(), "npm install something", "a code block stays as written");
+    assert.equal(calls.flat().some(t => /npm install|tailwind|color:red|Developer Relations/.test(t)), false, "something that is not article text was sent");
+    console.log("PASS real extension on an X article: title, paragraph, heading, list, quote; code block untouched");
+    await art.close();
     const page = await ctx.newPage();
     await page.goto("https://x.com/abdushbag/status/1");
 

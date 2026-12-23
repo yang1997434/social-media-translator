@@ -15,7 +15,11 @@
     x: ['[data-testid="tweetText"]', "article div[lang]", '[data-testid="UserDescription"]', '[data-testid="trend"] span',   // trend rows: only the leaf span with the name survives the innermost-only filter
       // Articles (x.com/<user>/article/<id>): the title and each Draft.js block; code blocks stay as written.
       '[data-testid="twitter-article-title"]', ".longform-unstyled", ".longform-header-one", ".longform-header-two", ".longform-header-three",
-      ".longform-blockquote", ".longform-ordered-list-item", ".longform-unordered-list-item"].join(", "),
+      ".longform-blockquote", ".longform-ordered-list-item", ".longform-unordered-list-item",
+      // Articles since 2026-12: those markers are gone and the text sits in plain tags. Only an article has them inside a
+      // post, so the tags are enough; list items carry no dir themselves, their list does.
+      "article :is(h1, h2, h3, h4, h5, h6, p, blockquote)[dir]", "article :is(ul, ol)[dir] li",
+      ".x-article-body :is(h1, h2, h3, h4, h5, h6, p, blockquote, li)"].join(", "),
     // recent-posts (右栏「近期帖子」) is a shadow host, but its list is slotted light DOM: take the leaf text nodes inside it.
     reddit: ['h1[slot="title"]', 'a[slot="title"]', '[slot="text-body"]', 'shreddit-post-text-body', '[slot="text-body"] p', '[slot="text-body"] li', '[slot="comment"] p', '[slot="comment"] li',
       'recent-posts [slot="posts"] :is(a, span, h1, h2, h3, p, div)', ".community--description",   // 管理社区 list (/user/<me>/communities)

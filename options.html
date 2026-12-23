@@ -33,16 +33,6 @@ h2{font-size:15px;margin:0}
     <div class="row price" id="tr_priceRow" hidden><label>¥ / 百万</label><div class="ctl"><input type="number" id="tr_priceIn" min="0" step="0.1" placeholder="输入"><input type="number" id="tr_priceOut" min="0" step="0.1" placeholder="输出"></div></div></div>
 </section>
 
-<section class="card" id="filter">
-  <div class="card-head"><span class="ico f">滤</span><div class="grow"><h2>评论过滤</h2><div class="muted small">推文详情页折叠低质量回复，点一下展开</div></div>
-    <label class="switch"><input type="checkbox" id="f_enabled"><span></span></label></div>
-  <div class="row"><label>折叠</label><div class="ctl chips"><label class="chip"><input type="checkbox" id="c_spam">推广 / 垃圾</label><label class="chip"><input type="checkbox" id="c_bait">互动饵</label><label class="chip"><input type="checkbox" id="c_offtopic">跑题</label><label class="chip"><input type="checkbox" id="c_slop">AI 套话</label></div></div>
-  <div class="row"><label>阈值</label><div class="ctl"><div class="range-row"><input type="range" id="f_threshold" min="0.5" max="0.95" step="0.05"><output id="f_thresholdOut"></output></div></div></div>
-  <div class="row"><label>jev Key</label><div class="ctl"><input type="password" id="f_apiKey" placeholder="TypeSafe 官方 key（可选）；不填只用本地规则过滤" autocomplete="off"><button class="sm" id="f_test" type="button">测试</button></div></div>
-  <div class="result" id="f_result"></div>
-  <div class="row" id="f_blockedRow" hidden><label>已屏蔽</label><div class="ctl chips" id="f_blocked"></div></div>
-  <div class="foot" id="f_foot"></div>
-</section>
 
 
 </div>

@@ -51,8 +51,7 @@
     },
     trModels: async () => ({ models: ["Qwen/Qwen3.6-35B-A3B", "Qwen/Qwen3.5-122B-A10B", "zai-org/GLM-4.5-Air", "Qwen/Qwen3.8-27B", "qwen-3.8-27b", "gpt-oss-120b"] }),
     trClearCache: async () => ({ ok: true }),
-    jevTest: async () => { await new Promise(r => setTimeout(r, 500)); return { ok: true, ms: 640, model: "jev-1.13.0", spam: 0.97, usage: { input_tokens: 310, output_tokens: 20 } }; },
-    openOptions: async () => ({ ok: true }), count: async () => ({ ok: true }), trFrames: async () => ({ ok: true }),
+    openOptions: async () => ({ ok: true }),
     trCss: async () => ({ css: await fetch("/translator.css").then(r => r.text()) }),
     translate: async msg => { await new Promise(r => setTimeout(r, 100 + Math.random() * 900)); return { translations: msg.texts.map(t => CANNED[t] || "（译）" + t) }; },
   };
@@ -65,9 +64,7 @@
       onMessage: { addListener: fn => { onMessage = fn; window.__mock.onMessage = fn; } } },
     windows: { getLastFocused: async () => ({ id: 3 }) },
     tabs: { query: async q => (qs.get("ownwindow") && q?.currentWindow) ? [{ id: 9 }] : [{ id: 1, url: qs.get("url") || "https://x.com/thsottiaux/status/100", lastAccessed: 1 }],
-      sendMessage: async (_id, m) => m.type === "getStats" ? { scanned: 34, byRule: 2, byJev: 5, pending: 1, note: "", enabled: true }
-        : m.type === "getTrStats" ? (window.__pageOn ? { enabled: true, site: "generic", translated: 12, failed: 0, pending: 2 } : /x\.com|reddit/.test(qs.get("url") || "x.com") ? { enabled: true, site: "x", translated: 23, failed: 0, pending: 3 } : null)
-        : m.type === "trTogglePage" ? { enabled: (window.__pageOn = !window.__pageOn), configured: true } : { ok: true } },
+      sendMessage: async (_id, m) => m.type === "getTrStats" ? (/x\.com|reddit/.test(qs.get("url") || "x.com") ? { enabled: true, site: "x", translated: 23, failed: 0, pending: 3 } : null) : { ok: true } },
     permissions: { contains: async () => true, request: async () => true },
   };
 })();

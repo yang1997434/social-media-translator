@@ -1,12 +1,6 @@
-// Service worker. Two jobs:
-//  1. reply classification: the user's own TypeSafe jev key; without one the page uses its local rules only
-//  2. translation: any OpenAI-compatible endpoint (SiliconFlow by default), streamed back to the tab paragraph by paragraph
-importScripts("shared.js", "llm.js", "lang.js", "providers.js");
-const { verdicts, callJev, JEV_TYPESAFE } = JEV_SHARED;
-
-const DEFAULTS = { apiKey: "", threshold: 0.75,
-  categories: { spam: true, bait: true, offtopic: true, slop: true } };
-const EMPTY_STATS = { calls: 0, replies: 0, input_tokens: 0, output_tokens: 0, cost: 0 };
+// Service worker: translation through any OpenAI-compatible endpoint (SiliconFlow by default), streamed back to the tab
+// paragraph by paragraph.
+importScripts("llm.js", "lang.js", "providers.js");
 
 // The provider table (hosts, key shapes, default models, prices) lives in providers.js.
 const { USD, PROVIDERS } = XRF_PROVIDERS;
@@ -49,10 +43,6 @@ function pickModel(id, models) {
   return P.model;
 }
 
-async function getSettings() {
-  const s = await chrome.storage.sync.get(DEFAULTS);
-  return { ...DEFAULTS, ...s, categories: { ...DEFAULTS.categories, ...(s.categories || {}) } };
-}
 // Settings as stored: { provider, keys: {siliconflow, cerebras}, models: {…}, … }. Resolved here into the flat provider
 // object llm.js expects ({ baseUrl, apiKey, model, thinking }). Pre-0.6.3 installs kept a single apiKey/model; read those too.
 function resolveTr(tr) {
@@ -98,7 +88,7 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 // `tstats`, reply filter `stats`, written on every request) and mirrors them to sync as `<name>_<installId>`, so two
 // machines never write the same item; usage() sums them. storage.sync allows 120 writes a minute, so the mirror is
 // throttled, and it re-runs on every worker start in case the browser quit before a pending write.
-const MIRRORED = ["tstats", "stats"], MIRROR_MS = 10000;
+const MIRRORED = ["tstats"], MIRROR_MS = 10000;
 let mirrorTimer = null, mirroredAt = 0;
 function mirrorUsage() {
   if (mirrorTimer) return;
@@ -138,40 +128,13 @@ async function usage() {
     if (!booked) delete s.cost;
     return s;
   };
-  const day = today(), month = day.slice(0, 7), tr = rows("tstats"), filter = rows("stats");
+  const day = today(), month = day.slice(0, 7), tr = rows("tstats");
   const others = Object.keys(synced).filter(k => k.startsWith("tstats_") && k !== `tstats_${id}`).map(k => synced[k].ts || 0);
   return {
-    devices: { tstats: tr.length, stats: filter.length, others },   // others: when each other device last synced (0: before 0.9)
+    devices: { tstats: tr.length, others },   // others: when each other device last synced (0: before 0.9)
     tstats: tr.length ? { day, month, today: sum(tr.filter(d => d.day === day).map(d => d.today)),
       mon: sum(tr.filter(d => d.month === month).map(d => d.mon)), total: sum(tr.map(d => d.total)) } : null,
-    stats: filter.length ? filter.reduce((s, d) => { for (const k in s) s[k] += d[k] || 0; return s; }, { ...EMPTY_STATS }) : null,
   };
-}
-
-// ---------------- reply filter ----------------
-async function getExamples() {
-  const { examples } = await chrome.storage.local.get({ examples: { bad: [], good: [] } });
-  return JEV_SHARED.sanitizeExamples(examples);
-}
-
-function recordUsage(usage, n) {
-  return serialize(async () => {
-    const { stats } = await chrome.storage.local.get({ stats: EMPTY_STATS });
-    stats.calls += 1; stats.replies += n;
-    stats.input_tokens += usage?.input_tokens || 0; stats.output_tokens += usage?.output_tokens || 0; stats.cost += usage?.cost || 0;
-    await chrome.storage.local.set({ stats });
-    mirrorUsage();
-  });
-}
-
-// No free proxy: the upstream one is paid for by its author. Without a key the page keeps its local rules.
-async function classify(msg) {
-  const settings = await getSettings();
-  if (!settings.apiKey) return { error: "nokey" };
-  const examples = await getExamples();
-  const resp = await callJev(settings.apiKey, msg.original, msg.replies, settings.categories, examples, fetch, JEV_TYPESAFE);
-  await recordUsage(resp.usage, msg.replies.length);
-  return { verdicts: verdicts(resp.answers || {}, msg.replies.length, settings.threshold), mode: "byok" };
 }
 
 // ---------------- translation ----------------
@@ -316,26 +279,8 @@ async function trConfig() {
     provider: tr.provider, providerName: tr.provider === "custom" ? hostOf(tr.baseUrl) : PROVIDERS[tr.provider].name, model: tr.model, price: priceOf(tr) };
 }
 
-// One tiny real call so the options page can confirm the key before the user goes browsing.
-async function jevTest(apiKey) {
-  const t0 = Date.now();
-  try {
-    const resp = await callJev(apiKey, { handle: "op", text: "Shipped the fix for image compaction in long sessions." },
-      [{ handle: "shill", text: "Our AI trading bot made 40% this week, join the waitlist 👉", verified: false }], undefined, undefined, fetch, JEV_TYPESAFE);
-    const p = resp.answers?.r0_spam?.noul;
-    return { ok: true, ms: Date.now() - t0, model: resp.model, spam: p, usage: resp.usage };
-  } catch (e) { return { ok: false, error: e.message, ms: Date.now() - t0 }; }
-}
-
-function setBadge(tabId, n) {
-  chrome.action.setBadgeBackgroundColor({ color: "#1d9bf0", tabId });
-  chrome.action.setBadgeText({ text: n > 0 ? String(n) : "", tabId });
-}
-
 const HANDLERS = {
-  classify: msg => classify(msg),
   openOptions: () => { chrome.runtime.openOptionsPage(); return Promise.resolve({ ok: true }); },
-  count: (msg, sender) => { if (sender.tab) setBadge(sender.tab.id, msg.n); return Promise.resolve({ ok: true }); },
   translate: (msg, sender) => {
     const tabId = sender?.tab?.id;
     const frame = sender?.frameId != null ? { frameId: sender.frameId } : undefined;
@@ -354,7 +299,6 @@ const HANDLERS = {
   trDetect: msg => detectKey(msg.key, msg.company),
   trCss: () => fetch(chrome.runtime.getURL("translator.css")).then(r => r.text()).then(css => ({ css })),   // for shadow roots
   trClearCache: () => clearCache().then(() => ({ ok: true })),
-  jevTest: msg => jevTest(msg.apiKey),
 };
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {

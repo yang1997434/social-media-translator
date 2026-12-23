@@ -1,5 +1,4 @@
 const $ = id => document.getElementById(id);
-const CATS = ["spam", "bait", "offtopic", "slop"];
 let tr = {};
 let toastTimer = null;
 function toast(msg = "已保存") { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 1400); }
@@ -155,47 +154,6 @@ async function renderTrFoot() {
 // Known model → clear any typed override so the list price applies; unknown → keep whatever the user typed.
 function applyKnownPrice(model) { if (P().prices[model]) return saveTr({ priceIn: null, priceOut: null }).then(renderTrFoot); }
 
-// ---------------- filter ----------------
-async function saveF(patch) { await chrome.storage.sync.set(patch); toast(); }
-
-async function renderF() {
-  const s = await chrome.storage.sync.get({ enabled: true, apiKey: "", threshold: 0.75, categories: {}, blockedHandles: [] });
-  $("f_enabled").checked = s.enabled !== false; $("f_apiKey").value = s.apiKey;
-  $("f_threshold").value = s.threshold; $("f_thresholdOut").value = s.threshold.toFixed(2);
-  CATS.forEach(c => { const cb = $("c_" + c); cb.checked = s.categories[c] !== false; setChip(cb); });
-  const box = $("f_blocked"); box.textContent = "";
-  $("f_blockedRow").hidden = !s.blockedHandles.length;
-  s.blockedHandles.forEach(h => {
-    const chip = document.createElement("span"); chip.className = "chip on"; chip.title = "取消屏蔽";
-    chip.innerHTML = `@${esc(h)}<span class="x">×</span>`;
-    chip.onclick = async () => { await saveF({ blockedHandles: s.blockedHandles.filter(x => x !== h) }); renderF(); };
-    box.appendChild(chip);
-  });
-}
-function bindF() {
-  $("f_enabled").onchange = e => saveF({ enabled: e.target.checked });
-  $("f_apiKey").oninput = debounce(() => saveF({ apiKey: $("f_apiKey").value.trim() }).then(renderFFoot), 500);
-  $("f_test").onclick = async () => {
-    const apiKey = $("f_apiKey").value.trim();
-    if (!apiKey) return showResult(false, "先填 jev Key", "f_result");
-    const btn = $("f_test"); btn.disabled = true; btn.textContent = "测试中…";
-    const r = await chrome.runtime.sendMessage({ type: "jevTest", apiKey }).catch(e => ({ ok: false, error: e.message }));
-    btn.disabled = false; btn.textContent = "测试";
-    if (!r?.ok) return showResult(false, "✗ " + esc(r?.error || "未知错误"), "f_result");
-    showResult(true, `✓ ${r.model || "jev"} · ${r.ms}ms · 样例回复「AI 交易机器人本周赚了 40%」判定为推广的概率 ${Math.round((r.spam || 0) * 100)}%`, "f_result");
-  };
-  $("f_threshold").oninput = e => { $("f_thresholdOut").value = Number(e.target.value).toFixed(2); };
-  $("f_threshold").onchange = e => saveF({ threshold: Number(e.target.value) });
-  CATS.forEach(c => $("c_" + c).onchange = async e => { setChip(e.target);
-    const { categories } = await chrome.storage.sync.get({ categories: {} }); saveF({ categories: { ...categories, [c]: e.target.checked } }); });
-}
-async function renderFFoot() {
-  const u = await chrome.runtime.sendMessage({ type: "usage" }).catch(() => null);   // every device on this Chrome account
-  const stats = u?.stats || { calls: 0, replies: 0, input_tokens: 0, output_tokens: 0, cost: 0 }, n = u?.devices?.stats || 0;
-  const { apiKey } = await chrome.storage.sync.get({ apiKey: "" });
-  $("f_foot").textContent = `已判定 ${fmt(stats.replies)} 条 · ${fmt(stats.input_tokens + stats.output_tokens)} tokens${stats.cost ? ` · $${stats.cost.toFixed(4)}` : ""}${n > 1 ? `（${n} 台设备合计）` : ""}　${apiKey ? "TypeSafe 直连" : "未填 Key · 仅规则过滤"}`;
-}
-
 // ---------------- init ----------------
 async function init() {
   const { defaults = {}, providers } = await chrome.runtime.sendMessage({ type: "trDefaults" }).catch(() => ({})) || {};
@@ -206,12 +164,10 @@ async function init() {
   tr = { ...defaults, ...saved, sites: { ...defaults.sites, ...(saved.sites || {}) }, keys: { ...(saved.keys || {}) }, models: { ...(saved.models || {}) } };
   if (!PROVIDERS[tr.provider]) tr.provider = defaults.provider || "siliconflow";
   renderTr(); bindTr(); renderTrFoot(); loadModels();
-  await renderF(); bindF(); renderFFoot();
-  // Live updates: marking a reply on x.com or a translation finishing shows up here without reloading.
+  // Live updates: a translation finishing shows up here without reloading.
   chrome.storage.onChanged.addListener((ch, area) => {
-    if (area === "local") { if (ch.stats) renderFFoot(); if (ch.tstats) renderTrFoot(); }
-    if (area === "sync") { if (Object.keys(ch).some(k => k.startsWith("tstats_"))) renderTrFoot(); if (Object.keys(ch).some(k => k.startsWith("stats_"))) renderFFoot(); }
-    if (area === "sync" && ch.blockedHandles) renderF();
+    if (area === "local" && ch.tstats) renderTrFoot();
+    if (area === "sync" && Object.keys(ch).some(k => k.startsWith("tstats_"))) renderTrFoot();
   });
 }
 init();

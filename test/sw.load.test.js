@@ -80,12 +80,12 @@ const sse = texts => new Response(`data: ${JSON.stringify({ choices: [{ delta: {
   sync.stats_otherMac = { calls: 1, replies: 8, input_tokens: 1500, output_tokens: 100, cost: 0.005 };
   sync["stats_" + mem.installId] = { calls: 999, replies: 999, input_tokens: 0, output_tokens: 0, cost: 9 };
   const merged = await new Promise(resolve => listener({ type: "usage" }, {}, resolve));
-  assert.deepEqual({ ...merged.devices, others: [...merged.devices.others].sort() }, { tstats: 3, stats: 2, others: [0, 1234] }, "other devices' last sync (0: written before 0.9)");
+  assert.deepEqual({ ...merged.devices, others: [...merged.devices.others].sort() }, { tstats: 3, others: [0, 1234] }, "other devices' last sync (0: written before 0.9)");
   assert.equal(merged.tstats.today.n, mem.tstats.today.n + 5, "stale days on other devices don't count as today");
   assert.equal(merged.tstats.mon.n, mem.tstats.mon.n + 50);
   assert.equal(merged.tstats.total.n, mem.tstats.total.n + 500 + 3);
   assert.equal(+merged.tstats.total.cost.toFixed(3), +(mem.tstats.total.cost + 50.3).toFixed(3));
-  assert.deepEqual({ ...merged.stats, cost: +merged.stats.cost.toFixed(3) }, { calls: 3, replies: 24, input_tokens: 4500, output_tokens: 300, cost: 0.015 });
+  assert.equal(merged.stats, undefined, "reply-filter counters left by older versions are not reported");
   delete sync.tstats_otherMac; delete sync.tstats_oldMac; delete sync.stats_otherMac;
   console.log("PASS usage on the local day, mirrored to sync per device; translation and filter totals sum every device");
 
@@ -177,15 +177,10 @@ const sse = texts => new Response(`data: ${JSON.stringify({ choices: [{ delta: {
   assert.match((await send(["no key"], "nokey")).error, /未配置/);
   console.log("PASS provider switch: Cerebras and OpenRouter hosts, per-provider keys/models, reasoning switches, missing key");
 
-  // Reply filter without the user's own jev key: local rules only, no request to anyone's server.
-  fetchImpl = () => { throw new Error("no request expected without a jev key"); };
-  const nokey = await new Promise(resolve => listener({ type: "classify", original: { handle: "op", text: "hi" }, replies: [{ handle: "a", text: "b" }] }, {}, resolve));
-  assert.equal(nokey.error, "nokey");
-  console.log("PASS reply filter without a jev key sends nothing (no free proxy)");
-
   // The throttled mirror catches up with the last batch.
   await new Promise(r => setTimeout(r, 10500));
-  const { ts: t1, ...mirroredTr } = sync[ownKey], { ts: t2, ...mirroredF } = sync["stats_" + mem.installId];
-  assert.deepEqual(mirroredTr, mem.tstats); assert.deepEqual(mirroredF, mem.stats); assert.ok(t1 && t2, "stamped with the write time");
+  const { ts: t1, ...mirroredTr } = sync[ownKey];
+  assert.deepEqual(mirroredTr, mem.tstats); assert.ok(t1, "stamped with the write time");
+  assert.equal(sync["stats_" + mem.installId].calls, 999, "the stale reply-filter copy from an older version is left as it was");
   console.log("PASS throttled sync mirror ends equal to local usage");
 })().catch(e => { console.error(e); process.exitCode = 1; });

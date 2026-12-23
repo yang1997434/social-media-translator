@@ -63,7 +63,7 @@ const X_OLD_PAGE = page(old("abdushbag", 1, "even the copy animation in rex is s
     // The page: every reply X left in English is sent off and comes back in Chinese; what X translated itself is left alone.
     const texts = 'article div[lang]';
     const states = () => page.evaluate(sel => [...document.querySelectorAll(sel)].map(e => e.dataset.xrfTr || "untouched").join(","), texts);
-    await page.waitForFunction(() => document.querySelectorAll('[data-xrf-tr="done"]').length >= 3, null, { timeout: 15000 })
+    await page.waitForFunction(() => document.querySelectorAll('[data-xrf-tr="done"]').length >= 4, null, { timeout: 15000 })
       .catch(async () => assert.fail("replies were not translated: " + await states()));
     assert.match(await page.locator(texts).first().innerText(), /译文/);
     assert.deepEqual(await page.locator(".by-x").allInnerTexts(), ["就连 rex 里的复制动画都让人很爽", "rex 的用户体验就是艺术"]);
@@ -72,12 +72,12 @@ const X_OLD_PAGE = page(old("abdushbag", 1, "even the copy animation in rex is s
     assert.equal(await page.locator(".kept").innerText(), "this actually makes me so mad", "an original the reader asked X to show was translated again");
     console.log("PASS real extension on x.com (no data-testid): replies come back translated, X's own translations are left alone");
 
-    // The reply filter reads the same markup: the shill is folded away, and nothing else is.
-    await page.locator(".xrf-bar").waitFor({ timeout: 10000 }).catch(() => assert.fail("the reply filter folded nothing"));
-    assert.equal(await page.locator(".xrf-bar").count(), 1);
-    assert.match(await page.locator(".xrf-bar").innerText(), /已隐藏/);
-    assert.equal(await page.locator('article.xrf-hidden a[href="/moonboy/status/6"]').count(), 1, "the folded post is not the shill");
-    console.log("PASS real extension on x.com (no data-testid): the reply filter still folds a shill");
+    // Translation only: nothing is folded away and no 隐藏 button appears over a post (the reply filter was removed in 0.11).
+    await page.locator("article").nth(1).hover();
+    await page.waitForTimeout(1500);
+    assert.equal(await page.locator(".xrf-bar, .xrf-mark, .xrf-pill, article.xrf-hidden, article[data-xrf]").count(), 0, "the reply filter is still on the page");
+    assert.match(await page.locator('article:has(a[href="/moonboy/status/6"]) div[lang]').innerText(), /译文/, "a post the filter used to fold is translated like any other");
+    console.log("PASS real extension on x.com: no 隐藏 button, nothing folded, every post translated");
 
     const before = await ctx.newPage();
     await before.goto("https://x.com/old/status/1");
@@ -95,7 +95,7 @@ const X_OLD_PAGE = page(old("abdushbag", 1, "even the copy animation in rex is s
     await sw.evaluate(() => chrome.windows.create({ url: chrome.runtime.getURL("popup.html"), type: "popup", width: 380, height: 420 }));
     const popup = await opened;
     await popup.locator(".big").waitFor({ timeout: 10000 }).catch(async () => assert.fail("popup did not recognise the X page: " + await popup.locator("#trBody").innerText()));
-    assert.match(await popup.locator(".big").innerText(), /[34]\s*段已翻译/);
+    assert.match(await popup.locator(".big").innerText(), /4\s*段已翻译/);
     console.log("PASS real extension: popup in its own window counts the X page's translations");
 
     const diag = await sw.evaluate(async () => { const [t] = await chrome.tabs.query({ url: "https://x.com/*" }); return chrome.tabs.sendMessage(t.id, { type: "trDiag" }); });

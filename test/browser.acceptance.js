@@ -241,9 +241,10 @@ const base = "http://localhost:8766";
     await page.goto(base + "/test/ui.fixture.html?page=options");
     const options = page.frameLocator("#options");
     await options.locator("#tr_model").waitFor();
-    assert.equal(await options.locator("section.card").count(), 2);
+    assert.equal(await options.locator("section.card").count(), 1);
+    assert.equal(await options.getByText("评论过滤").count(), 0);
     assert.equal(await options.locator("#tr_apiKey").inputValue(), "sk-mock");
-    console.log("PASS options UI: translation and filter settings load");
+    console.log("PASS options UI: translation settings load, no reply filter section");
     // Key detection: a distinctive key switches the provider; an ambiguous one asks whose it is; unknown ones say so.
     assert.deepEqual(await options.locator("#tr_provider optgroup").evaluateAll(g => g.map(x => x.label)), ["国内厂商", "海外厂商", "其他"]);
     assert.equal(await options.locator("#tr_provider").inputValue(), "siliconflow");
@@ -274,20 +275,6 @@ const base = "http://localhost:8766";
     assert.deepEqual([t.provider, t.customBase, t.keys.custom], ["custom", "https://llm.example.com/v1", "anything-goes-here"]);
     assert.equal(await options.locator("#tr_detect").textContent(), "", "a custom endpoint is never auto-detected");
     console.log("PASS options UI: key detection switches provider, asks on ambiguous keys, custom endpoint row");
-    for (const query of ["timeline=1", "thread=1", "timeline=1&keep=1"]) {
-      await page.goto(base + "/test/fixture.html?" + query);
-      const ad = page.locator('article').filter({ has: page.locator('a[href="/CrystalEngc7/status/200"]') });
-      if (query.includes("keep")) {
-        await page.waitForTimeout(1000);
-        assert.equal(await ad.getAttribute("data-xrf"), null);
-      } else await page.waitForFunction(() => document.querySelector('a[href="/CrystalEngc7/status/200"]').closest('article').classList.contains('xrf-hidden'));
-      if (query.includes("timeline")) {
-        await page.waitForTimeout(700);
-        assert.equal(await page.evaluate(() => window.__xrfMsgs.filter(m => m.type === "classify").length), 0);
-        assert.equal(await page.locator('article').filter({ has: page.locator('a[href="/bot_user48213/status/106"]') }).getAttribute("data-xrf"), null);
-      }
-      console.log(`PASS filter ${query}: screenshot spam / keep preference / timeline scope`);
-    }
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

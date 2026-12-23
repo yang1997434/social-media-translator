@@ -397,7 +397,7 @@
     for (const el of document.querySelectorAll(SELECTOR)) { const k = (el.dataset.xrfTr || "untouched") + (el.dataset.xrfWhy ? ":" + el.dataset.xrfWhy : ""); counts[k] = (counts[k] || 0) + 1; }
     return { version: chrome.runtime.getManifest().version, site: SITE, path: location.pathname, ua: navigator.userAgent, pageLang: document.documentElement.lang,
       enabled, mode: cfg.mode, stats: pageStats(), inflight, queued: queue.length, counts, trace, observing: !!io, watching: !!mo,
-      filter: { bars: document.querySelectorAll(".xrf-bar").length }, onPage: document.querySelectorAll(SELECTOR).length,
+      onPage: document.querySelectorAll(SELECTOR).length,
       loose: [...document.querySelectorAll(SELECTOR)].filter(el => !el.closest(post)).slice(0, 20).map(block), posts,
       // What is on the page besides posts (side column, profile header): where trends and bios live.
       regions: [...document.querySelectorAll("aside, section, [role=complementary], [role=region], header")].filter(el => !el.querySelector(post) && !el.closest(post) && cut(el.textContent, 1))

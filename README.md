@@ -1,6 +1,6 @@
 # Social Media Translator
 
-> 看 X / Reddit 时，外文帖子和评论**原地**变成中文——译文直接出现在原文的位置、用原文的字体字号，像帖子本来就是中文写的。只在 X 和 Reddit 上工作，其他网页不注入、不读取。顺带折叠 X 评论区的推广、互动饵、跑题和 AI 套话。
+> 看 X / Reddit 时，外文帖子和评论**原地**变成中文——译文直接出现在原文的位置、用原文的字体字号，像帖子本来就是中文写的。只在 X 和 Reddit 上工作，其他网页不注入、不读取。
 
 Chrome 扩展，MV3，无构建步骤，自带 Key（国内外 20 多家服务商，粘贴 Key 自动认出是哪家；也能接任意 OpenAI 兼容接口），本地缓存，不经任何中转。
 
@@ -72,36 +72,13 @@ Chrome 扩展，MV3，无构建步骤，自带 Key（国内外 20 多家服务�
 
 同一批 6 条推文（长推、俚语、中英混排、占位符、全大写），硅基流动顺序 8 次 + 3 路并发 12 批：`Qwen3.6-35B-A3B` 0 失败、平均 1.4–1.6 秒，¥1.8/¥10.8；`Qwen3.5-122B-A10B` 0 失败、2.3–2.6 秒、口语更地道，¥0.8/¥6.4；`GLM-4.5-Air` 0 失败、1.4 秒但偶有整条不翻，¥1/¥6；`Qwen3.8-27B` 3.5 秒；`DeepSeek-V4-Flash` 首字节 0.6–6 秒不稳；`Qwen3.5-35B-A3B` / `Qwen3.5-9B` 约 30% 请求无响应；`GLM-5.3`、`Kimi-K2.6` 慢或超时。跨服务商：Cerebras `qwen-3.8-27b` 首字节 0.37 秒、第一条推文 0.46 秒、整批 0.53 秒；OpenRouter 多一跳，同一个 Qwen3.6 从 1.1 秒变 2.1 秒，Gemini 3.8 Flash 强制思考 2.7 秒，Gemini 3.1 Flash-Lite 1.5 秒尚可。
 
-## 评论过滤（沿用上游）
+## 评论过滤
 
-两级判定：**本地规则**（`rules.js`，零成本：推广引流、加密货币 shill、AI 工具推销、互动饵、纯链接、疑似机器人）+ **jev 判定**（可选，需要你自己的 TypeSafe Key；`background.js` 把剩余回复每 8 条一批发给 TypeSafe jev，四个 noul 问题，任一 ≥ 阈值即折叠）。不填 Key 就只用本地规则。判定结果按推文 id 缓存，不重复计费。
-
-### 用户能看到什么
-
-- **页面内**：被折叠的回复变成一行灰条（类别 + 概率，点击展开）；页面底部蓝色胶囊显示「已隐藏 N 条 · 全部展开」
-- **工具栏图标**：角标数字 = 本页已隐藏条数；开关和 jev Key 在设置页
-
-### 让它学你的口味（反馈闭环）
-
-- **手动标记**：悬停任意回复，右上角出现「隐藏」，点了立即折叠并存为「无效样本」；标记条上可「屏蔽 @用户」或「撤销」
-- **纠正误判**：任何折叠条上点「误判」，该回复展开、存为「保留样本」，并且永不再被折叠
-- **屏蔽用户**：标记条上点「屏蔽 @用户」，设置页可取消。自定义关键词（`customKeywords`，支持 `/正则/i`）仍在 `rules.js` 里生效，但设置页不再暴露入口
-- AI 自己判的结果不会自动变成例子（只有你点过「隐藏」/「误判」的才算），避免它用自己的输出强化自己
-- **喂给 jev**：每次判定会带上最近各 10 条无效/保留样本，并多问一个问题「是否与用户标记过的无效回复同类」。实测（`test/examples.e2e.js`）：标了 3 条「求重置」样本后，同类回复 user 分数 0.90 和 0.93，正常提问 0.08 和 0.10
-- 样本只存在本机 `chrome.storage.local`，设置页可逐条删除或清空
-
-### jev Key
-
-设置页「jev Key」填 TypeSafe 官方 key（[console.typesafe.ai/keys](https://console.typesafe.ai/keys)），直连 `api.typesafe.ai/v1/systemone`，自己付费，回复内容不经任何第三方。「测试」按钮会发一条样例回复确认 key 可用。上游的免费中转由原作者付费，本分支不使用；`worker/` 是上游的中转代码，保留作参考。
-
-### 费用
-
-每条回复约 4 个问题，一批 8 条约 1,500 input tokens，约 $0.00006；刷 1 万条回复约 $0.08。设置页有累计 token 和费用，可导出为 `jevlog` 格式并入 `~/content/jev-leaderboard` 的消耗榜。
+0.11.0 起移除：不再折叠回复，帖子上也不再出现「隐藏」按钮，只保留翻译。
 
 ## 测试
 
 ```bash
-node test/rules.test.js                                   # 本地规则 + 自定义关键词/屏蔽用户
 node test/translate.test.js                               # 语言识别 + 模型输出解析 + 占位符
 node test/sw.load.test.js                                 # 后台实际请求链：多脚本加载、排队/并发、流式、缓存、错误
 # 启动下方本地服务器后，安装了 playwright 的环境可运行：
@@ -113,10 +90,7 @@ node test/stream.test.js                                 # SSE 尾帧、UTF-8 �
 node test/retry.test.js                                  # 503 有限重试及 Retry-After
 node test/stall.test.js                                  # 首字节 / 流中断看门狗断开重连，次数与总时限有界
 SILICONFLOW_API_KEY=sk-... node test/translate.e2e.js     # 真实调用：译成中文、占位符保留、流式解析（CEREBRAS_API_KEY= / OPENROUTER_API_KEY= 同理）
-OPENROUTER_API_KEY=sk-or-... node test/examples.e2e.js    # 用户样本确实改变 jev 判定（走 OpenRouter）
-TYPESAFE_API_KEY=... node test/jev.e2e.js                 # 直连 TypeSafe jev，5 条样例带期望值
 python3 -m http.server 8766
-open http://localhost:8766/test/fixture.html              # 仿 X DOM + mock chrome，看折叠 UI
 open http://localhost:8766/test/translate.fixture.html    # 仿 X DOM，看原地翻译 / 原文切换 / 链接转发
 open http://localhost:8766/test/ui.fixture.html           # 真实 popup.html / options.html + mock chrome
 ```
@@ -124,17 +98,14 @@ open http://localhost:8766/test/ui.fixture.html           # 真实 popup.html / 
 ## 隐私
 
 - **翻译**：只发段落文本（链接、@ 已换成占位符）到你填的接口；API Key 存 `chrome.storage.sync`；译文缓存在本机。内容脚本只注入 X 和 Reddit
-- **评论过滤发出去的数据**：原推文正文与作者名、待判定回复的正文与作者名、你确认过的例子文本（各最多 10 条）。不含你的账号、cookie、私信或浏览历史
-- **去向**：只有填了 jev Key 才发，直连 TypeSafe 官方 API；不经任何中转
-- **本机**：例子、判定缓存、待确认列表都在 `chrome.storage.local`；关键词、屏蔽用户、key、各设备的用量计数在 `chrome.storage.sync`
+- **本机**：译文缓存在 `chrome.storage.local`；key、各设备的用量计数在 `chrome.storage.sync`
 - 完整隐私政策见 [PRIVACY.md](PRIVACY.md)
 
 ## 已知限制
 
-- 依赖 x.com 的 `data-testid`（`tweet`、`tweetText`、`User-Name`、`icon-verified`），X 改 DOM 需要跟着改选择器
+- X 的帖子正文靠 `article` 里带 `lang` 的 `div` 识别（2026-12 起 X 去掉了 `data-testid`，旧结构仍兼容）；右栏热搜、个人简介还只认旧结构
 - 拿不到粉丝数、注册时间等 DOM 里没有的信号
-- X 时间线本地过滤明确招嫖引流，以及手动屏蔽的用户/自定义关键词，不使用跑题、互动饵规则或调用 jev；详情页评论继续执行完整过滤。识别会结合昵称与正文，且保留用户标记过「误判」的内容。翻译在 X / Reddit 页面自动生效。
-- 两把 key 都存在 `chrome.storage.sync`，随 Chrome 账号同步；不想同步就改成 `local`
+- Key 存在 `chrome.storage.sync`，随 Chrome 账号同步；不想同步就改成 `local`
 - 无语言标记且只含中日共用汉字的短文本无法可靠区分
 
 ## 致谢与许可
